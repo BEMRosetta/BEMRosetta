@@ -24,7 +24,7 @@ file
 	mainBEM.cpp,
 	mainBEM_QTF.cpp,
 	mainBEM_abf.cpp,
-	mainPlot.cpp charset "UTF-8-BOM",
+	mainPlot.cpp,
 	mainBEM_sts.cpp,
 	mainFOAMM.cpp,
 	mainBEMBodyBody.cpp,

@@ -34,7 +34,7 @@ String OffBody::LoadOff(UArray<Body> &_mesh, String fileName) {
 		for (int n = 0; n < np; n++) {
 			f.GetLine();
 			
-			Point3D &p = msh.dt.mesh.nodes[n];
+			Value3D &p = msh.dt.mesh.nodes[n];
 			p.x = f.GetDouble(0);
 			p.y = f.GetDouble(1);
 			p.z = f.GetDouble(2);
@@ -70,7 +70,7 @@ void OffBody::SaveOff(String fileName, const Surface &surf) {
 		throw Exc(F(t_("Impossible to open '%s'"), fileName));
 
 	const UVector<Panel> &panels = surf.panels;
-	const UVector<Point3D> &nodes = surf.nodes;
+	const UVector<Value3D> &nodes = surf.nodes;
 		
 	out << "OFF\n";
 	

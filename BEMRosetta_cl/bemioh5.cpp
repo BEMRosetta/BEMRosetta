@@ -15,7 +15,6 @@ String BemioH5::Load(String file, double) {
 	
 	try {
 		BEM::Print("\n\n" + F(t_("Loading '%s'"), file));
-
 		BEM::Print("\n- " + F(t_("H5 file")));
 		
 		Load_H5();
@@ -41,7 +40,6 @@ void BemioH5::Load_H5() {
 	
 	if (dt.Nb == 0)
 		return;
-	
 	{
 		hfile.ChangeGroup("bem_data");
 		String str = ToLower(hfile.GetString("code"));
@@ -280,7 +278,6 @@ void BemioH5::Load_H5() {
 			hfile.UpGroup();	
 		}
 	}
-	
 	if (IsLoadedA())
 		Compare_A(a);
 	if (IsLoadedB())
@@ -310,9 +307,7 @@ void BemioH5::Save(String file) const {
 	String fileName = ForceExtSafer(file, ".h5");
 	
 	Hdf5File hfile;
-	
 	hfile.Create(fileName);
-	
 	{
 		if (hfile.CreateGroup("bem_data", true)) {
 			hfile.Set("code", GetCodeStr());

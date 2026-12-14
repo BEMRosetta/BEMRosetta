@@ -155,12 +155,12 @@ void MenuProcessInertia::Action() {
 		}	
 	};
 	try {
-		Point3D c0(~x_0, ~y_0, ~z_0);
+		Value3D c0(~x_0, ~y_0, ~z_0);
 		if (IsNull(c0)) {
 			EmptyGrid();
 			return;	
 		}
-		Point3D cg(~x_g, ~y_g, ~z_g);
+		Value3D cg(~x_g, ~y_g, ~z_g);
 		
 		Body &mesh = Bem().surfs[_idx];
 		
@@ -197,7 +197,7 @@ void MenuProcessInertia::Action() {
 		if (opInertia == 1 || opInertia == 2) {
 			if (opInertia == 1) {
 				isvol = true;
-				Point3D ccg = mesh.dt.mesh.GetCentreOfBuoyancy();
+				Value3D ccg = mesh.dt.mesh.GetCentreOfBuoyancy();
 				cg.x = ccg.x;	cg.y = ccg.y;
 				if (IsNull(cg.z)) {
 					cg.z = ccg.z;
@@ -205,7 +205,7 @@ void MenuProcessInertia::Action() {
 				}
 			} else if (opInertia == 2) {
 				isvol = false;
-				Point3D ccg = mesh.dt.mesh.GetCentreOfGravity_Surface();
+				Value3D ccg = mesh.dt.mesh.GetCentreOfGravity_Surface();
 				cg.x = ccg.x;	cg.y = ccg.y;
 				if (IsNull(cg.z)) {
 					cg.z = ccg.z;
@@ -246,8 +246,8 @@ void MenuProcessInertia::Action() {
 			msha.CutZ(msh,  1).GetPanelParams().GetVolume();
 			mshb.CutZ(msh, -1).GetPanelParams().GetVolume();
 			
-			Point3D ca = msha.GetCentreOfBuoyancy();
-			Point3D cb = mshb.GetCentreOfBuoyancy();
+			Value3D ca = msha.GetCentreOfBuoyancy();
+			Value3D cb = mshb.GetCentreOfBuoyancy();
 			
 			if (IsNull(ca) || IsNull(cb)) {
 				EmptyGrid();
@@ -261,7 +261,7 @@ void MenuProcessInertia::Action() {
 			mshlid.Orient();
 			msha.Append(mshlid);
 			
-			Point3D c00 = c0;
+			Value3D c00 = c0;
 			c00.z -= edDivideZ;
 			
 			Matrix3d ia, ib;

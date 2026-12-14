@@ -107,10 +107,6 @@
 	L_EXPORT bool _BMR_Mesh_Mass_Set(double mass) NOEXCEPT;	
 	// Sets the inertia matrix
 	L_EXPORT bool _BMR_Mesh_Inertia_Set(const double *data, const int dim[2]) NOEXCEPT;	
-	// Sets the linear damping matrix
-	L_EXPORT bool _BMR_Mesh_LinearDamping_Set(const double *data, const int dim[2]) NOEXCEPT;
-	// Sets the mooring stiffness matrix
-	L_EXPORT bool _BMR_Mesh_MooringStiffness_Set(const double *data, const int dim[2]) NOEXCEPT;
 	// Reset the position of the mess to the initial condition	
 	L_EXPORT bool _BMR_Mesh_Reset() NOEXCEPT;
 	// Duplicates a mesh
@@ -143,10 +139,14 @@
 	L_EXPORT int _BMR_Mesh_NumPanels_Get() NOEXCEPT;
 	// Returns the envelope around the mesh
 	L_EXPORT bool _BMR_Mesh_VolumeEnvelope_Get(double *minx, double *maxx, double *miny, double *maxy, double *minz, double *maxz) NOEXCEPT;
+	// Gets the average length of the panels side
+	L_EXPORT double _BMR_Mesh_PanelSize_Get() NOEXCEPT;
 	// Sets the name of the body
 	L_EXPORT bool _BMR_Mesh_Name_Set(const char *name) NOEXCEPT;
 	// Returns the name of the body
 	L_EXPORT const char *_BMR_Mesh_Name_Get() NOEXCEPT;
+	// Generates an horizontal rectangular mesh from fromx, fromy, fromz, of width and height, and with panel size
+	L_EXPORT int _BMR_Mesh_Rectangle(double fromx, double fromy, double fromz, double width, double height, double size) NOEXCEPT;
 		
 	// Clear loaded models
 	L_EXPORT void _BMR_Bem_Clear() NOEXCEPT;
@@ -227,6 +227,20 @@
 	L_EXPORT bool _BMR_Bem_ControlSurface_Load(int idBody, int idMesh) NOEXCEPT;
 	// Returns the number of bem cases
 	L_EXPORT int _BMR_Bem_Mesh_size() NOEXCEPT;
+
+	// Loads the standing waves damping lid from a loaded mesh idMesh, with a damping coefficient epsilon, and a gap between devices (for AQWA, unused for the rest)
+	L_EXPORT bool _BMR_Bem_StandingLid_Load(int idMesh, double epsilon, double gap) NOEXCEPT;
+	// Sets the standing waves damping lid damping coefficient epsilon
+	L_EXPORT bool _BMR_Bem_StandingLid_epsilon_Set(double epsilon) NOEXCEPT;
+	
+	// Sets with data the generalised mooring stiffness matrix of dimensions dim
+	L_EXPORT bool _BMR_Bem_MooringStiffness_Set(const double *data, const int dim[2]) NOEXCEPT;
+	// Sets with data the mooring stiffness matrix of dimensions dim, for body ib
+	L_EXPORT bool _BMR_Bem_MooringStiffnessBody_Set(int ib, const double *data, const int dim[2]) NOEXCEPT;
+	// Sets with data the generalised linear damping matrix of dimensions dim
+	L_EXPORT bool _BMR_Bem_LinearDamping_Set(const double *data, const int dim[2]) NOEXCEPT;
+	// Sets with data the linear damping matrix of dimensions dim, for body ib
+	L_EXPORT bool _BMR_Bem_LinearDampingBody_Set(int ib, const double *data, const int dim[2]) NOEXCEPT;
 		
 	// Loads a FAST .out or .outb file
 	L_EXPORT bool _BMR_FAST_Load(const char *filename) NOEXCEPT;		

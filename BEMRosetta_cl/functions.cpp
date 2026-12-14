@@ -9,7 +9,6 @@
 
 using namespace Eigen;
 
-
 String GetBEMRosettaDataFolder() {
 	return GetAppDataFolder() / "BEMRosetta";
 }
@@ -117,8 +116,7 @@ double GetAinf_Kirf(VectorXd &Kirf, double w0, double dw, const VectorXd &A, con
 }
 
 
-void GetAinf_w(VectorXd &Ainf_w, const VectorXd &Kirf, const VectorXd &Tirf, const VectorXd &w, 
-				const VectorXd &A) {
+void GetAinf_w(VectorXd &Ainf_w, const VectorXd &Kirf, const VectorXd &Tirf, const VectorXd &w, const VectorXd &A) {
     int numT = int(Kirf.size());
     double dt = Tirf[1];
 	Eigen::Index Nf = A.size();
@@ -132,8 +130,7 @@ void GetAinf_w(VectorXd &Ainf_w, const VectorXd &Kirf, const VectorXd &Tirf, con
 	}
 }
     
-double GetAinf(const VectorXd &Kirf, const VectorXd &Tirf, const VectorXd &w, 
-				const VectorXd &A) {
+double GetAinf(const VectorXd &Kirf, const VectorXd &Tirf, const VectorXd &w, const VectorXd &A) {
     VectorXd Ainf_w;
     
     GetAinf_w(Ainf_w, Kirf, Tirf, w, A);
@@ -153,7 +150,6 @@ void GetA(VectorXd &A, const VectorXd &Kirf, const VectorXd &w, double ainf, dou
         A(iw) = ainf - Integral(y, dt, IntegralType::SIMPSON_1_3)/w(iw);	
 	}
 }
-
 
 // It seems OK but the results are not correct :-(
 double GetA0(const VectorXd &Kirf, const VectorXd &Tirf, double ainf) {
@@ -225,7 +221,7 @@ double FitToDampedSin(const VectorXd &y, double dt, double mass, double Kh, Para
 		coeff[idc++] = par.t0;
 	
 	if (!NonLinearOptimization(coeff, num, [&](const VectorXd &coeff, VectorXd &residual)->int {
-		for(int i = 0; i < num; i++) {
+		for (int i = 0; i < num; i++) {
 			double x = i*dt;
 			int idc = 0;
 			double zDecay = coeff[idc++];

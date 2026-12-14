@@ -18,7 +18,7 @@ const char *Hydro::strDataToPlot[] = {t_("A(ω)"), t_("A∞"), t_("A₀"), t_("B
 				t_("|TFS|"), t_("arg(TFS)")};
 
 
-const UVector<String> Hydro::paramsToProcess = {"A", "B", "M", "Fex", "Stiff", "Stiff_add", "Dlin", "Dquad", "Mean Drift", "QTF_+", "QTF_-"};
+const UVector<String> Hydro::paramsToProcess = {"A", "B", "M", "Fex", "Stiff", "Stiff_add", "Dlin", "Mean Drift", "QTF_+", "QTF_-"};
 	    
 const UVector<Hydro::BEMInfo> Hydro::bemInfo = {
     {WAMIT,           "Wamit",                    false,  "*.out",   true,  true,  false, "789", "79", false, true},
@@ -53,7 +53,7 @@ const UVector<Hydro::BEMInfo> Hydro::bemInfo = {
     {CAPY_NC,         "Capytaine .nc",            false,  "*.nc",    false, false, false, "", 	 "",   false, true},
     
     {ORCAWAVE_YML,    "OrcaWave .yml",            false,  "*.yml",   true,  true,  true,  "789", "79", true , true},
-    {CAPYTAINE_PY,    "Capytaine .py",            false,  "*.py",    true,  true,  true,  "", 	 "",   false, true},
+    {CAPYTAINE_PY,    "Capytaine .py",            false,  "*.py",    true,  true,  true,  "9", 	 "",   false, true},
     {BEMROSETTA_H5,   "BEMRosetta .h5",           false,  "*.h5",    false, false, false, "", 	 "",   false, true},
     {AKSELOS_NPZ,     "Akselos .npz",             false,  "*.npz",   false, false, false, "", 	 "",   false, false},
     {HYDROSTAR,       "HydroStar .hsg",           false,  "*.npz",   true,  true,  true,  "79",  "79", true,  true},
@@ -784,6 +784,9 @@ void Hydro::Data::Copy(const Hydro::Data &hyd) {
     
     head = clone(hyd.head);
 	
+	Cmoor = clone(hyd.Cmoor);
+	Dlin = clone(hyd.Dlin);
+	
 	x_w = hyd.x_w;
 	y_w = hyd.y_w;
 
@@ -1035,7 +1038,7 @@ void Hydro::Average(const UArray<Hydro> &hydros, const UVector<int> &ids) {
 	UArray<const UArray<UArray<UArray<VectorXd>>>*> mds;
 	UArray<const UArray<UArray<UArray<MatrixXcd>>>*> qtfsums, qtfdifs;
 	UArray<UArray<const MatrixXd*>> Cs(dt.Nb), Ms(dt.Nb);
-	UArray<UArray<const Point3D*>> cgs(dt.Nb), cbs(dt.Nb);
+	UArray<UArray<const Value3D*>> cgs(dt.Nb), cbs(dt.Nb);
 	VectorXd Vos(dt.Nb);
 	
 	for (int i = 0; i < ids.size(); ++i) {
@@ -1985,7 +1988,7 @@ String Hydro::AfterLoad(Function <bool(String, int)> Status) {
 			//DeploySymIncDif(npan, signs, dt.pots_dif);
 		}
 		if (m.dt.mesh0.IsEmpty()) {
-			Point3D cb = m.dt.cb;
+			Value3D cb = m.dt.cb;
 			MatrixXd C = m.dt.C;
 			m.AfterLoad(rho_ndim(), g_ndim(), false, true);
 			if (!IsNull(cb))		// restores values from original hydrodynamic file
@@ -2259,6 +2262,23 @@ MatrixXd Hydro::A_mat(bool ndim, int ifr, int ib1, int ib2) const {
 	return ret;
 }
 
+MatrixXd Hydro::A_mat(bool ndim, int ifr) const {
+	MatrixXd ret;
+	if (!IsLoadedA())
+		return ret;
+	ret.resize(6*dt.Nb, 6*dt.Nb);
+	for (int ib1 = 0; ib1 < dt.Nb; ++ib1)
+		for (int ib2 = 0; ib2 < dt.Nb; ++ib2)
+			for (int idf = 0; idf < 6; ++idf) 	
+				for (int jdf = 0; jdf < 6; ++jdf) {
+					if (IsLoadedA(idf + 6*ib1, jdf + 6*ib2))
+						ret(idf + 6*ib1, jdf + 6*ib2) = A_(ndim, ifr, idf + 6*ib1, jdf + 6*ib2);
+					else
+						ret(idf + 6*ib1, jdf + 6*ib2) = 0;
+				}
+	return ret;
+}
+
 MatrixXd Hydro::Ainf_mat(bool ndim, int ib1, int ib2) const {
 	MatrixXd ret;
 	if (!IsLoadedAinf())
@@ -2305,12 +2325,29 @@ MatrixXd Hydro::A0_mat(bool ndim) const {
 
 MatrixXd Hydro::B_mat(bool ndim, int ifr, int ib1, int ib2) const {
 	MatrixXd ret;
-	if (!IsLoadedA())
+	if (!IsLoadedB())
 		return ret;
 	ret.resize(6, 6);
 	for (int idf = 0; idf < 6; ++idf) 	
 		for (int jdf = 0; jdf < 6; ++jdf) 
 			ret(idf, jdf) = B_(ndim, ifr, idf + 6*ib1, jdf + 6*ib2);
+	return ret;
+}
+
+MatrixXd Hydro::B_mat(bool ndim, int ifr) const {
+	MatrixXd ret;
+	if (!IsLoadedB())
+		return ret;
+	ret.resize(6*dt.Nb, 6*dt.Nb);
+	for (int ib1 = 0; ib1 < dt.Nb; ++ib1)
+		for (int ib2 = 0; ib2 < dt.Nb; ++ib2)
+			for (int idf = 0; idf < 6; ++idf) 	
+				for (int jdf = 0; jdf < 6; ++jdf) {
+					if (IsLoadedA(idf + 6*ib1, jdf + 6*ib2))
+						ret(idf + 6*ib1, jdf + 6*ib2) = B_(ndim, ifr, idf + 6*ib1, jdf + 6*ib2);
+					else
+						ret(idf + 6*ib1, jdf + 6*ib2) = 0;
+				}
 	return ret;
 }
 
@@ -2325,65 +2362,103 @@ MatrixXd Hydro::C_mat(bool ndim, int ib) const {
 	return ret;
 }
 
+MatrixXd Hydro::C_mat(bool ndim) const {
+	MatrixXd ret = MatrixXd::Zero(6*dt.Nb, 6*dt.Nb);
+	for (int ib = 0; ib < dt.Nb; ++ib)
+        ret.block<6, 6>(6*ib, 6*ib) += C_mat(false, ib);
+	return ret;
+}
+
 void Hydro::Cx_mat_Set(bool ndim, const MatrixXd &C, MatrixXd &ret) {
-	ret.resize(6, 6);
-	for (int idf = 0; idf < 6; ++idf) 	
-		for (int jdf = 0; jdf < 6; ++jdf) {
+	int sz = C.rows();
+	ret.resize(sz, sz);
+	for (int idf = 0; idf < sz; ++idf) 	
+		for (int jdf = 0; jdf < sz; ++jdf) {
 			double factor;
 			if (dt.dimen)
-				factor = !ndim ?   g_rho_dim()/g_rho_ndim()  :    g_rho_dim()*pow(dt.len, GetK_C(idf, jdf));
+				factor = !ndim ?   g_rho_dim()/g_rho_ndim()  :    g_rho_dim() *pow(dt.len, GetK_C(idf/6, jdf/6));
 			else
-				factor = ndim ? 1/(g_rho_dim()/g_rho_ndim()) : 1/(g_rho_ndim()*pow(dt.len, GetK_C(idf, jdf)));	
+				factor = ndim ? 1/(g_rho_dim()/g_rho_ndim()) : 1/(g_rho_ndim()*pow(dt.len, GetK_C(idf/6, jdf/6)));	
 			ret(idf, jdf) = C(idf, jdf)*factor;
 		}
 }
 
 void Hydro::C_mat_Set    (bool ndim, int ib, const MatrixXd &C) {Cx_mat_Set(ndim, C, dt.msh[ib].dt.C);}
-void Hydro::Cmoor_mat_Set(bool ndim, int ib, const MatrixXd &C) {Cx_mat_Set(ndim, C, dt.msh[ib].dt.Cmoor);}
-void Hydro::Cadd_mat_Set (bool ndim, int ib, const MatrixXd &C) {Cx_mat_Set(ndim, C, dt.msh[ib].dt.Cadd);}
+void Hydro::Cmoor_mat_Set(bool ndim, const MatrixXd &C) 		{Cx_mat_Set(ndim, C, dt.Cmoor);}
 
-MatrixXd Hydro::Cmoor_mat(bool ndim, int ib) const {
-	MatrixXd ret;
-	if (!IsLoadedCmoor(ib))
-		return ret;
-	ret.resize(6, 6);
+void Hydro::Cmoor_mat_Set(bool ndim, int ib1, int ib2, const MatrixXd &C) {
 	for (int idf = 0; idf < 6; ++idf) 	
-		for (int jdf = 0; jdf < 6; ++jdf) 
-			ret(idf, jdf) = Cmoor_(ndim, ib, idf, jdf);
+		for (int jdf = 0; jdf < 6; ++jdf) {
+			double factor;
+			if (dt.dimen)
+				factor = !ndim ?   g_rho_dim()/g_rho_ndim()  :    g_rho_dim() *pow(dt.len, GetK_C(idf/6, jdf/6));
+			else
+				factor = ndim ? 1/(g_rho_dim()/g_rho_ndim()) : 1/(g_rho_ndim()*pow(dt.len, GetK_C(idf/6, jdf/6)));	
+			dt.Cmoor(idf + 6*ib1, jdf + 6*ib2) = C(idf, jdf)*factor;
+		}
+}
+
+void Hydro::Cmoor_mat_Set(bool ndim, int ib, const MatrixXd &C) {
+	for (int idf = 0; idf < C.rows(); ++idf) 	
+		for (int jdf = 0; jdf < C.cols(); ++jdf) {
+			double factor;
+			if (dt.dimen)
+				factor = !ndim ?   g_rho_dim()/g_rho_ndim()  :    g_rho_dim() *pow(dt.len, GetK_C(idf/6, jdf/6));
+			else
+				factor = ndim ? 1/(g_rho_dim()/g_rho_ndim()) : 1/(g_rho_ndim()*pow(dt.len, GetK_C(idf/6, jdf/6)));	
+			dt.Cmoor(idf + 6*ib, jdf) = C(idf, jdf)*factor;
+		}
+}
+
+MatrixXd Hydro::Cmoor_mat(bool ndim) const {
+	MatrixXd ret;
+	if (!IsLoadedCmoor())
+		return MatrixXd::Zero(6*dt.Nb, 6*dt.Nb);
+	ret.resize(6*dt.Nb, 6*dt.Nb);
+	for (int idf = 0; idf < 6*dt.Nb; ++idf) 	
+		for (int jdf = 0; jdf < 6*dt.Nb; ++jdf) 
+			ret(idf, jdf) = Cmoor_(ndim, idf, jdf);
 	return ret;
 }
 
-MatrixXd Hydro::Cadd_mat(bool ndim, int ib) const {
+MatrixXd Hydro::Cmoor_mat(bool ndim, int ib1, int ib2) const {
 	MatrixXd ret;
-	if (!IsLoadedCadd(ib))
-		return ret;
+	if (!IsLoadedCmoor())
+		return MatrixXd::Zero(6*dt.Nb, 6*dt.Nb);
 	ret.resize(6, 6);
 	for (int idf = 0; idf < 6; ++idf) 	
 		for (int jdf = 0; jdf < 6; ++jdf) 
-			ret(idf, jdf) = Cadd_(ndim, ib, idf, jdf);
+			ret(idf, jdf) = Cmoor_(ndim, idf + 6*ib1, jdf + 6*ib2);
 	return ret;
 }
 
-MatrixXd Hydro::Dlin_dim_mat(int ib) const {
+MatrixXd Hydro::Cmoor_mat(bool ndim, int ib) const {// Extract all the horizontal strip
 	MatrixXd ret;
-	if (!IsLoadedDlin(ib))
-		return ret;
-	ret.resize(6, 6);
+	if (!IsLoadedCmoor())
+		return MatrixXd::Zero(6*dt.Nb, 6*dt.Nb);
+	ret.resize(6, 6*dt.Nb);
 	for (int idf = 0; idf < 6; ++idf) 	
-		for (int jdf = 0; jdf < 6; ++jdf) 
-			ret(idf, jdf) = dt.msh[ib].dt.Dlin(idf, jdf);
+		for (int jdf = 0; jdf < 6*dt.Nb; ++jdf) 
+			ret(idf, jdf) = Cmoor_(ndim, idf + 6*ib, jdf);
 	return ret;
 }
 
-MatrixXd Hydro::Dquad_dim_mat(int ib) const {
+void Hydro::Dlin_mat_Set(int ib, const MatrixXd &C) {
+	dt.Dlin.block(6*ib, 0, C.rows(), C.cols()) = C;
+}
+
+MatrixXd Hydro::Dlin_dim_mat(int ib1, int ib2) const {
 	MatrixXd ret;
-	if (!IsLoadedDquad(ib))
+	if (!IsLoadedDlin())
 		return ret;
-	ret.resize(6, 6);
-	for (int idf = 0; idf < 6; ++idf) 	
-		for (int jdf = 0; jdf < 6; ++jdf) 
-			ret(idf, jdf) = dt.msh[ib].dt.Dquad(idf, jdf);
-	return ret;
+	return dt.Dlin.block<6, 6>(6*ib1, 6*ib2);
+}
+
+MatrixXd Hydro::Dlin_dim_mat(int ib) const {		// Extract all the horizontal strip
+	MatrixXd ret;
+	if (!IsLoadedDlin())
+		return ret;
+	return dt.Dlin.block(6*ib, 0, 6, 6*dt.Nb);	
 }
 
 void Hydro::C_dim() {
@@ -2650,7 +2725,7 @@ void Hydro::GetPotentialsIncident() {
 				int npan = m.dt.mesh.panels.size();
 				for (int ip = 0; ip < npan; ++ip) {
 					const Panel &pan = m.dt.mesh.panels[ip];
-					const Point3D &p = pan.centroidPaint;
+					const Value3D &p = pan.centroidPaint;
 					if (p.z <= 0) {
 						double csh;
 						if (dt.h > 0 && k*dt.h < 700) 
@@ -2660,7 +2735,8 @@ void Hydro::GetPotentialsIncident() {
 						double ex = k*(p.x*cosrad + p.y*sinrad);
 													
 						dt.pots_inc_bmr[ib][ip][ih][ifr] = i<double>()*g_w*csh*std::complex<double>(cos(ex), -sin(ex));// Φ = i g/ω cs (cos(ex)-isin(ex))  Wamit User Manual 7.4 (15.3)
-					}
+					} else
+						dt.pots_inc_bmr[ib][ip][ih][ifr] = 0;
 				}
 			}
 		}
@@ -2674,7 +2750,7 @@ void Hydro::GetABFromPotentials() {
 	Initialize_ABpan(dt.Apan);
 	
 	for (int ib = 0; ib < dt.Nb; ++ib)  {
-		const Point3D &c0 = dt.msh[ib].dt.c0;
+		const Value3D &c0 = dt.msh[ib].dt.c0;
 		for (int ip = 0; ip < dt.pots_rad[ib].size(); ++ip) {
 			Value6D n = dt.msh[ib].dt.mesh.panels[ip].NormalExt(c0);	
 			for (int ifr = 0; ifr < dt.Nf; ++ifr) {
@@ -2695,7 +2771,10 @@ void Hydro::GetForcesFromPotentials(const UArray<UArray<UArray<UArray<std::compl
 	
 	for (int ih = 0; ih < dt.Nh; ++ih) {
 		for (int ib = 0; ib < dt.Nb; ++ib) {
-			const Point3D &c0 = dt.msh[ib].dt.c0;
+			const Value3D &c0 = dt.msh[ib].dt.c0;
+			int npans = dt.msh[ib].dt.mesh.panels.size();		
+			int npot = pot[ib].size();
+			ASSERT(npans == npot);
 			if (!IsNull(c0)) {		// AQWA multibody cases may not have c0 and cg
 				for (int ip = 0; ip < pot[ib].size(); ++ip) {
 					Value6D n = dt.msh[ib].dt.mesh.panels[ip].NormalExt(c0);	
@@ -2708,8 +2787,8 @@ void Hydro::GetForcesFromPotentials(const UArray<UArray<UArray<UArray<std::compl
 	}
 }
 
-UVector<Point3D> Hydro::GetListPointsTemp(bool withPotentials) const {
-	UVector<Point3D> ret;
+UVector<Value3D> Hydro::GetListPointsTemp(bool withPotentials) const {
+	UVector<Value3D> ret;
 	
 	if (withPotentials) {
 		for (int ib = 0; ib < dt.Nb; ++ib)
@@ -2717,8 +2796,8 @@ UVector<Point3D> Hydro::GetListPointsTemp(bool withPotentials) const {
 				ret << pan.centroidPaint;
 	}
 	for (const Pointf &p : dt.fsPoints.points)
-		ret << Point3D(p.x, p.y, 0);
-	for (const Point3D &p : dt.freePoints.points)
+		ret << Value3D(p.x, p.y, 0);
+	for (const Value3D &p : dt.freePoints.points)
 		ret << p;
 	
 	return ret;
@@ -2783,6 +2862,8 @@ void Hydro::Jsonize(JsonIO &json) {
 		("Apan", dt.Apan)
 		("symX", dt.symX)
 		("symY", dt.symY)
+		("Cmoor", dt.Cmoor)
+		("Dlin", dt.Dlin)
 	;
 	if(json.IsLoading()) 
 		dt.solver = static_cast<Hydro::BEM_FMT>(icode);

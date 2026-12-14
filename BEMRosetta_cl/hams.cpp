@@ -255,7 +255,7 @@ int Hams::Load_ControlFile(String fileName, bool &ismrel) {
 					dt.msh[ib].dt.name = F("Body_%d", ib+1);
 				}
 			}
-			UVector<Point3D> lcs(dt.Nb);
+			UVector<Value3D> lcs(dt.Nb);
 			for (int ib = 0; ib < dt.Nb; ++ib) {
 				f.GetLine();
 				lcs[ib].x = f.GetDouble(1);
@@ -349,7 +349,7 @@ int Hams::Load_ControlFile(String fileName, bool &ismrel) {
 	}
 	if (!ismrel) {
 		Body &b = dt.msh[0];
-		Point3D c0 = clone(b.dt.c0);		// Wamit load sets c0(0,0,0) by default
+		Value3D c0 = clone(b.dt.c0);		// Wamit load sets c0(0,0,0) by default
 		String ret = Body::Load(b, b.dt.fileName, dt.rho, Bem().g, Null, Null, false);
 		b.dt.c0 = pick(c0);
 		if (!IsEmpty(ret))
@@ -372,6 +372,9 @@ bool Hams::LoadHydrostatic(String fileName, int ib) {
 	LineParser f(in);
 	f.IsSeparator = IsTabSpace;
 	
+	dt.Dlin.setZero(6*dt.Nb, 6*dt.Nb);
+	dt.Cmoor.setZero(6*dt.Nb, 6*dt.Nb);
+	
 	while (!f.IsEof()) {
 		f.GetLine();
 		
@@ -389,27 +392,30 @@ bool Hams::LoadHydrostatic(String fileName, int ib) {
 			body.dt.cg[2] = f.GetDouble(2);
 		} else if (line.StartsWith("Body Mass Matrix:"))
 			InMatrix(f, body.dt.M);
-		else if (line.StartsWith("External Linear Damping Matrix:")) 
-			InMatrix(f, body.dt.Dlin);
-		else if (line.StartsWith("External Quadratic Damping Matrix:")) 
-			InMatrix(f, body.dt.Dquad);	
-		else if (line.StartsWith("Hydrostatic Restoring Matrix:")) 
+		else if (line.StartsWith("External Linear Damping Matrix:")) {
+			MatrixXd m;
+			InMatrix(f, m);
+			dt.Dlin.block<6, 6>(6*ib, 6*ib) = m;
+		} else if (line.StartsWith("Hydrostatic Restoring Matrix:")) 
 			InMatrix(f, body.dt.C);	
-		else if (line.StartsWith("External Restoring Matrix:")) 
-			InMatrix(f, body.dt.Cadd);	
+		else if (line.StartsWith("External Restoring Matrix:")) {
+			MatrixXd m;
+			InMatrix(f, m);
+			dt.Cmoor.block<6, 6>(6*ib, 6*ib) = m;
+		}
 	}
 	return true;
 }
 
 void Hams::SaveCase(String folderBase, bool bin, int numCases, int numThreads, bool x0z, bool y0z, 
-					const UVector<Point3D> &listPoints, bool ismrel, bool irregular, bool autoIrregular) const {
+					const UVector<Value3D> &listPoints, bool ismrel, bool irregular, bool autoIrregular) const {
 	SaveFolder0(folderBase, bin, 1, true, numThreads,  x0z, y0z, listPoints, ismrel, irregular, autoIrregular);
 	if (numCases > 1)
 		SaveFolder0(folderBase, bin, numCases, false, numThreads, x0z, y0z, listPoints, ismrel, irregular, autoIrregular);
 }
 
 void Hams::SaveFolder0(String folderBase, bool bin, int numCases, bool deleteFolder, int numThreads, bool x0z, bool y0z, 
-		const UVector<Point3D> &listPoints, bool ismrel, bool irregular, bool autoIrregular) const {
+		const UVector<Value3D> &listPoints, bool ismrel, bool irregular, bool autoIrregular) const {
 	BeforeSaveCase(folderBase, numCases, deleteFolder);
 	
 	UVector<int> valsf;
@@ -562,6 +568,7 @@ void Hams::InMatrix(LineParser &f, Eigen::MatrixXd &mat) {
 	
 void Hams::Save_Hydrostatic(String folderInput, bool ismrel) const {
 	String fileName;
+	MatrixXd cmoor = Cmoor_mat(false);
 	for (int ib = 0; ib < dt.Nb; ++ib) {
 		if (!ismrel || dt.Nb == 1)
 			fileName = folderInput / "Hydrostatic.in";
@@ -579,10 +586,10 @@ void Hams::Save_Hydrostatic(String folderInput, bool ismrel) const {
 		out << F("\n  %.15E  %.15E  %.15E", b.dt.cg[0], b.dt.cg[1], b.dt.cg[2]);
 	
 		OutMatrix(out, "Body Mass Matrix", b.dt.M);
-		OutMatrix(out, "External Linear Damping Matrix", b.dt.Dlin);
-		OutMatrix(out, "External Quadratic Damping Matrix", b.dt.Dquad);
+		OutMatrix(out, "External Linear Damping Matrix", cmoor.block<6, 6>(6*ib, 6*ib));
+		OutMatrix(out, "External Quadratic Damping Matrix", MatrixXd::Zero(6, 6));
 		OutMatrix(out, "Hydrostatic Restoring Matrix", b.dt.C);
-		OutMatrix(out, "External Restoring Matrix", b.dt.Cadd);
+		OutMatrix(out, "External Restoring Matrix", cmoor.block<6, 6>(6*ib, 6*ib));
 		out << "\n";
 	}
 }
@@ -622,7 +629,7 @@ void Hams::Save_Settings(String folderInput) const {
 }
 
 void Hams::Save_ControlFile(String folderInput, const UVector<double> &freqs,
-					int numThreads, bool remove_irr_freq, const UVector<Point3D> &listPoints, bool ismrel) const {
+					int numThreads, bool remove_irr_freq, const UVector<Value3D> &listPoints, bool ismrel) const {
 	String fileName = folderInput / "ControlFile.in";
 	FileOut out(fileName);
 	if (!out.IsOpen())
@@ -693,7 +700,7 @@ void Hams::Save_ControlFile(String folderInput, const UVector<double> &freqs,
 	else {
 		out << F("\n    Number_of_field_points     %d                           # number of field points where to calculate PE", listPoints.size());
 		for (int i = 0; i < listPoints.size(); ++i) {
-			const Point3D &p = listPoints[i];
+			const Value3D &p = listPoints[i];
 			out << F("\n    %s    %s    %s    Global_coords_point_%d", FDS(p.x, 10), FDS(p.y, 10), FDS(p.z, 10), i+1);
 		}
 	}

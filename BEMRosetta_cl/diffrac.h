@@ -114,7 +114,7 @@ struct DiffracData {
 				struct Grid {
 					int Nx = 0, Ny = 0, Nz = 0;
 				    double sx = 0, sy = 0, sz = 0;
-				    Point3D origin = Point3D(0,0,0);
+				    Value3D origin = Value3D(0,0,0);
 				    double orientation = 0.0;	
 				};
 				UArray<Grid> grids;	
@@ -139,7 +139,7 @@ struct DiffracData {
 		    double draft = 0.0;
 		};
 		struct MassElement {
-		    Point3D COGwrtKeel = Point3D(0,0,0);
+		    Value3D COGwrtKeel = Value3D(0,0,0);
 		    double mass = 0.0;
 		    double rollRadiusGyr = 0.0, pitchRadiusGyr = 0.0, yawRadiusGyr = 0.0;
 		};
@@ -147,7 +147,7 @@ struct DiffracData {
 	    int index = 0;
 	    String meshFn;
 	    String name;
-	    Point3D translation = Point3D(0,0,0);
+	    Value3D translation = Value3D(0,0,0);
 	    double rotation = 0;
 	    UArray<MassElement> massElements;
 	};

@@ -135,7 +135,7 @@ void Matlab::Load_Mat() {
 			if (dt.msh.IsEmpty())
 				dt.msh.SetCount(dt.Nb);
 			for (int ib = 0; ib < dt.Nb; ++ib)
-				dt.msh[ib].dt.cg = Point3D(cg(0, ib), cg(1, ib), cg(2, ib));
+				dt.msh[ib].dt.cg = Value3D(cg(0, ib), cg(1, ib), cg(2, ib));
 		}
 	}
 	{
@@ -150,7 +150,7 @@ void Matlab::Load_Mat() {
 			if (dt.msh.IsEmpty())
 				dt.msh.SetCount(dt.Nb);
 			for (int ib = 0; ib < dt.Nb; ++ib)
-				dt.msh[ib].dt.cb = Point3D(cb(0, ib), cb(1, ib), cb(2, ib));
+				dt.msh[ib].dt.cb = Value3D(cb(0, ib), cb(1, ib), cb(2, ib));
 		}
 	}
 	{
@@ -165,7 +165,7 @@ void Matlab::Load_Mat() {
 			if (dt.msh.IsEmpty())
 				dt.msh.SetCount(dt.Nb);
 			for (int ib = 0; ib < dt.Nb; ++ib)
-				dt.msh[ib].dt.c0 = Point3D(c0(0, ib), c0(1, ib), c0(2, ib));
+				dt.msh[ib].dt.c0 = Value3D(c0(0, ib), c0(1, ib), c0(2, ib));
 		}
 	}	
 	{

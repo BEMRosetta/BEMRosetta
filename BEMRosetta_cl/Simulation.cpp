@@ -221,9 +221,9 @@ Force6D Simulation::CalcStiff_Static(const double *pos) {
 Force6D Simulation::CalcStiff_DynamicStatic(double time, const double *pos, double volTolerance) {
 	mesh.Move(pos, rho, g, false);
 
-	Point3D p(pos[0], pos[1], pos[2]);
+	Value3D p(pos[0], pos[1], pos[2]);
 	Force6D f6 = mesh.dt.under.GetHydrostaticForce(p - mesh.dt.c0, rho, g);
-	//Point3D cb = mesh.under.GetCenterOfBuoyancy();
+	//Value3D cb = mesh.under.GetCenterOfBuoyancy();
 	//Force6D f6 = mesh.under.GetHydrostaticForceCB(p - mesh.c0, cb, rho, g);
 	
 	if (mesh.dt.under.VolumeMatch(volTolerance, volTolerance) == -2) 
@@ -238,7 +238,7 @@ Force6D Simulation::CalcStiff_Dynamic(double time, const double *pos, double vol
 	
 	bool clip = true;
 	
-	Point3D p(pos[0], pos[1], pos[2]);	
+	Value3D p(pos[0], pos[1], pos[2]);	
 	Force6D f6 = mesh.dt.mesh.GetHydrodynamicForce(p - mesh.dt.c0, clip,  
 		[&](double x, double y)->double {return waves.ZSurf(x, y, time);},
 		[&](double x, double y, double z, double et)->double {
@@ -255,13 +255,13 @@ Force6D Simulation::CalcForces(double time, const double *pos, const double *vel
 	
 	Affine3d aff = GetTransform(Value3D(pos[0], pos[1], pos[2]), Value3D(pos[3], pos[4], pos[5]), mesh.dt.c0);
 	
-	Point3D meshc0 = clone(mesh.dt.c0);
-	Point3D dcentre = clone(dampingCentre);
+	Value3D meshc0 = clone(mesh.dt.c0);
+	Value3D dcentre = clone(dampingCentre);
 	
 	meshc0.TransRot(aff);
 	dcentre.TransRot(aff);
 	
-	Point3D rpq = dcentre - meshc0; 
+	Value3D rpq = dcentre - meshc0; 
 
 	Value6D p(pos);
 	p.t += rpq;

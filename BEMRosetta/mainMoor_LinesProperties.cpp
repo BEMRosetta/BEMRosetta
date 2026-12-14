@@ -40,7 +40,7 @@ void MainMoor_LineProperties::Init(Mooring &mooring) {
 	dropTo.WhenAction		= [&] {ArrayUpdateCursor();};
 	butTaut.WhenAction 		= [&] {
 		String sfrom = ~dropFrom;
-		Point3D pfrom = Null;
+		Value3D pfrom = Null;
 		for (const Mooring::Connection &c : mooring.connections)
 			if (c.name == sfrom) {
 				pfrom = clone(c.p);
@@ -49,7 +49,7 @@ void MainMoor_LineProperties::Init(Mooring &mooring) {
 		if (IsNull(pfrom))
 			return;
 		String sto = ~dropTo;
-		Point3D pto = Null;
+		Value3D pto = Null;
 		for (const Mooring::Connection &c : mooring.connections)
 			if (c.name == sto) {
 				pto = clone(c.p);

@@ -88,7 +88,7 @@ String AQWABody::LoadDatANSYSTOAQWA(UArray<Body> &mesh, Hydro &hy, String fileNa
 						mesh[ib].dt.c0 = clone(mesh[ib].dt.cg);		// In AQWA, cg == c0
 					} else {
 						ids[ib] << id;
-						Point3D &node = mesh[ib].dt.mesh.nodes.Add();
+						Value3D &node = mesh[ib].dt.mesh.nodes.Add();
 						node.x = f.GetDouble(3);
 						node.y = f.GetDouble(4);
 						node.z = f.GetDouble(5);
@@ -273,7 +273,7 @@ String AQWABody::LoadDat(UArray<Body> &mesh, Hydro &hy, String fileName) {
 					mesh[ib].dt.c0 = clone(mesh[ib].dt.cg);		// In AQWA, cg == c0
 				} else {
 					ids[ib] << id;
-					Point3D &node = mesh[ib].dt.mesh.nodes.Add();
+					Value3D &node = mesh[ib].dt.mesh.nodes.Add();
 					node.x = f.GetDouble(2)*factorLength;
 					node.y = f.GetDouble(3)*factorLength;
 					node.z = f.GetDouble(4)*factorLength;
@@ -376,17 +376,19 @@ String AQWABody::LoadDat(UArray<Body> &mesh, Hydro &hy, String fileName) {
 					if (id > 0)
 						ib = ScanInt(wfs.Mid(id))-1;
 				} else if (f.GetText(0) == "SSTF") {
-					if (mesh[ib].dt.Cadd.size() == 0)
-						mesh[ib].dt.Cadd.setConstant(6, 6, 0);
+					int Nb = mesh.size();
+					if (hy.dt.Cmoor.size() < sqr(6*Nb))
+						hy.dt.Cmoor.conservativeResizeLike(MatrixXd::Zero(6*Nb, 6*Nb));
 					int idf1 = f.GetInt(2);
 					for (int idf2 = 0; idf2 < 6; ++idf2)
-						mesh[ib].dt.Cadd(idf1-1, idf2) = f.GetDouble(idf2+3);
+						hy.dt.Cmoor(6*ib + idf1-1, 6*ib + idf2) = f.GetDouble(idf2+3);
 				} else if (f.GetText(0) == "FIDP") {
-					if (mesh[ib].dt.Dlin.size() == 0)
-						mesh[ib].dt.Dlin.setConstant(6, 6, 0);
+					int Nb = mesh.size();
+					if (hy.dt.Dlin.size() < sqr(6*Nb))
+						hy.dt.Dlin.conservativeResizeLike(MatrixXd::Zero(6*Nb, 6*Nb));
 					int idf1 = f.GetInt(2);
 					for (int idf2 = 0; idf2 < 6; ++idf2)
-						mesh[ib].dt.Dlin(idf1-1, idf2) = f.GetDouble(idf2+3);
+						hy.dt.Dlin(6*ib + idf1-1, 6*ib + idf2) = f.GetDouble(idf2+3);
 				}
 			}
 		}
@@ -477,13 +479,20 @@ UVector<double> FilterWaveHeadings(const UVector<double>& headings, bool x0z, bo
 	return filtered;
 }
 
-void AQWABody::SaveDat(String fileName, const UArray<Body> &mesh, const UArray<Surface> &surfs, double rho, double g, bool y0z, bool x0z,
-			const UVector<double> &w, const UVector<double> &head, bool irregular, bool autoIrregular, int qtfType, bool getPotentials, double h, int numThreads) {
+void AQWABody::SaveDat(String fileName, const UArray<Body> &mesh, const Hydro &hy, const UArray<Surface> &surfs, double rho, double g, bool y0z, bool x0z,
+			const UVector<double> &w, const UVector<double> &head, const Body &standinglid, double epsilon, double gap, bool irregular, bool autoIrregular, int qtfType, bool getPotentials, double h, int numThreads) {
 	if (qtfType%7 == 7 || qtfType%7 == 8)
 		throw Exc(t_("AQWA only supports pressure integration QTF calculation"));
 
 	bool qtf = qtfType > 0;
 
+	Surface standinglidmesh;
+	if (!standinglid.dt.mesh.IsEmpty()) {
+		standinglidmesh = clone(standinglid.dt.mesh);
+//		if (standinglidmesh.panels[0].normalPaint.z > 0)
+//			standinglidmesh.OrientFlat();
+	}
+	
 	FileOut ret(fileName);
 	if (!ret.IsOpen())
 		throw Exc(F(t_("Impossible to open '%s'\n"), fileName));
@@ -540,8 +549,11 @@ void AQWABody::SaveDat(String fileName, const UArray<Body> &mesh, const UArray<S
 
 	UVector<int> firstidbody(surfs.size());
 	firstidbody[0] = 0;
-	for (int ib = 1; ib < surfs.size(); ++ib) 
+	for (int ib = 1; ib < surfs.size(); ++ib) {
 		firstidbody[ib] = firstidbody[ib-1] + surfs[ib-1].nodes.size();	
+		if (ib == 1)
+			firstidbody[ib] += standinglidmesh.nodes.size();
+	}
 		
 	for (int ib = 0; ib < surfs.size(); ++ib) {
 		ret << F("      STRC       %2d\n", ib+1);
@@ -549,17 +561,27 @@ void AQWABody::SaveDat(String fileName, const UArray<Body> &mesh, const UArray<S
 		const Surface &surf = surfs[ib];
 		
 		for (int in = 0; in < surf.nodes.size(); ++in) {
-			const Point3D &p = surf.nodes[in];
+			const Value3D &p = surf.nodes[in];
 			ret << F("%6d%5d         %s%s%s\n", ib+1, firstidbody[ib] + in +1, 
 						Replace(FDS(p.x/factorLength, 10, true), "E", "e"), 
 						Replace(FDS(p.y/factorLength, 10, true), "E", "e"), 
 						Replace(FDS(p.z/factorLength, 10, true), "E", "e"));
 		}
-		Point3D cg = clone(mesh[ib].dt.cg);
+		if (ib == 0) {
+			int numNodes = surf.nodes.size();
+			for (int in = 0; in < standinglidmesh.nodes.size(); ++in) {
+				const Value3D &p = standinglidmesh.nodes[in];
+				ret << F("%6d%5d         %s%s%s\n", ib+1, in +1 + numNodes, 
+							Replace(FDS(p.x/factorLength, 10, true), "E", "e"), 
+							Replace(FDS(p.y/factorLength, 10, true), "E", "e"), 
+							Replace(FDS(p.z/factorLength, 10, true), "E", "e"));
+			}
+		}
+		Value3D cg = clone(mesh[ib].dt.cg);
 		if (IsNull(cg)) {
 			cg = clone(mesh[ib].dt.c0);
 			if (IsNull(cg)) 
-				cg = Point3D::Zero();
+				cg = Value3D::Zero();
 		}
 		ret << F("%6d%5d         %s%s%s\n", ib+1, 98000+ib, 
 						FDS(cg.x/factorLength, 10, true), 
@@ -596,7 +618,7 @@ void AQWABody::SaveDat(String fileName, const UArray<Body> &mesh, const UArray<S
 	
 	for (int ib = 0; ib < surfs.size(); ++ib) {
 		ret << "********************************************************************************\n";
-		ret << F("          ELM%d      Body%d\n", ib+1, ib+1);
+		ret << F("          ELM%d      %s\n", ib+1, mesh[ib].dt.name);
 		if (x0z)		// Symmetries
 			ret << "      SYMX\n";
 		if (y0z)		// Symmetries
@@ -634,6 +656,27 @@ void AQWABody::SaveDat(String fileName, const UArray<Body> &mesh, const UArray<S
 							p.id[0]+1+firstidbody[ib], p.id[1]+1+firstidbody[ib], p.id[2]+1+firstidbody[ib], p.id[3]+1+firstidbody[ib], ipall, ip+1);
 		     
 			ipall++;
+		}
+		if (ib == 0 && standinglidmesh.panels.size() > 0 && epsilon > 0) {
+			int group = 90;
+			ret << F("%6d%s%10d(DAMP=%10f,GAP=%10f)\n", ib+1, "VLID", group+ib, epsilon, gap);	// Standing waves damping
+			
+			int num0 = surfs[0].nodes.size();	
+			
+			for (int ip = 0; ip < standinglidmesh.panels.size(); ++ip) {
+				const Panel &p = standinglidmesh.panels[ip];
+				
+				String diff = "DIFF";
+				
+				if (p.IsTriangle())
+					ret << F("%6d%s %s%5d(1)(%5d)(%5d)(%5d)  WB Elem Id:%5d Aqwa Elem No:%5d\n", ib+1, "TPPL", diff, group+ib, 
+								p.id[0]+1+num0, p.id[1]+1+num0, p.id[2]+1+num0, ipall, ip+1);
+				else
+					ret << F("%6d%s %s%5d(1)(%5d)(%5d)(%5d)(%5d)  WB Elem Id:%5d Aqwa Elem No:%5d\n", ib+1, "QPPL", diff, group+ib, 
+								p.id[0]+1+num0, p.id[1]+1+num0, p.id[2]+1+num0, p.id[3]+1+num0, ipall, ip+1);
+			     
+				ipall++;
+			}	
 		}
 		ret << F("%6d%s     %5d(1)(%5d)(%5d)(%5d)\n", ib+1, "PMAS", 50+ib, 98000+ib, 98000+ib, 98000+ib);
 		ret
@@ -722,13 +765,8 @@ void AQWABody::SaveDat(String fileName, const UArray<Body> &mesh, const UArray<S
 	for (int ib = 0; ib < mesh.size(); ++ib) {
 		ret << "********************************************************************************\n";
 		ret << F("          WFS%d\n", ib+1);
-		if (mesh[ib].dt.Cadd.size() == 36 || mesh[ib].dt.Cmoor.size() == 36) {
-			MatrixXd K;
-			K.setConstant(6, 6, 0);
-			if (mesh[ib].dt.Cadd.size() == 36)
-				K += mesh[ib].dt.Cadd;		
-			if (mesh[ib].dt.Cmoor.size() == 36)
-				K += mesh[ib].dt.Cmoor;
+		if (hy.IsLoadedCmoor()) {
+			MatrixXd K = hy.dt.Cmoor.block<6, 6>(6*ib, 6*ib);
 			if (K.cwiseAbs().maxCoeff() != 0) {
 				for (int idf0 = 0; idf0 < 6; ++idf0) {
 					ret << F("      SSTF%5d%5d", ib+1, idf0+1);
@@ -738,12 +776,13 @@ void AQWABody::SaveDat(String fileName, const UArray<Body> &mesh, const UArray<S
 				}
 			}
 		}
-		if (mesh[ib].dt.Dlin.size() == 36) {
-			if (mesh[ib].dt.Dlin.cwiseAbs().maxCoeff() != 0) {
+		if (hy.IsLoadedDlin()) {
+			MatrixXd D = hy.dt.Dlin.block<6, 6>(6*ib, 6*ib);
+			if (D.cwiseAbs().maxCoeff() != 0) {
 				for (int idf0 = 0; idf0 < 6; ++idf0) {
 					ret << F("      FIDP     %5d", idf0+1);
 					for (int idf1 = 0; idf1 < 6; ++idf1) 
-						ret << FDS(Nvl(mesh[ib].dt.Dlin(idf0, idf1), 0.), 10, true);
+						ret << FDS(Nvl(D(idf0, idf1), 0.), 10, true);
 					ret << "\n";
 				}
 			}

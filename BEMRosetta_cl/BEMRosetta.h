@@ -47,6 +47,7 @@ String GetSystemInfo();
 
 bool PrintStatus(String s, int d);
 
+class Hydro;
 
 class Body : Moveable<Body> {
 public:
@@ -74,15 +75,15 @@ public:
 	
 	Body() {}
 	void Copy(const Body &msh);
-	Body& operator=(const Body &msh) 	{Copy(msh); return *this;};
-	Body(const Body &msh) 				{Copy(msh);}
-	Body(const Body &msh, int) 			{Copy(msh);}
+	Body& operator=(const Body &msh)	{Copy(msh); return *this;};
+	Body(const Body &msh)				{Copy(msh);}
+	Body(const Body &msh, int)			{Copy(msh);}
 	
-	virtual ~Body() 		{magic = 505;}
-	bool IsValid()  		{return magic == 1234567890;}
+	virtual ~Body()			{magic = 505;}
+	bool IsValid()			{return magic == 1234567890;}
 	
-	void Clear() 			{dt.mesh.Clear(); dt.under.Clear(); dt.spline.Clear();}
-	bool IsEmpty() const 	{return dt.mesh.IsEmpty() && dt.spline.IsEmpty();}
+	void Clear()			{dt.mesh.Clear(); dt.under.Clear(); dt.spline.Clear();}
+	bool IsEmpty() const	{return dt.mesh.IsEmpty() && dt.spline.IsEmpty();}
 	
 	void cloneDamaged(UArray<Body> &damaged) {	// Points to a copy of the damaged bodies, to avoid moving the real ones
 		damaged.SetCount(cdt.damagedBodies.size());
@@ -125,17 +126,17 @@ public:
 	void Orient();
 	void Append(const Surface &orig, double rho, double g);
 	void Image(int axis);
-	void Move(double dx, double dy, double dz, double ax, double ay, double az, 
+	void Move(double dx, double dy, double dz, double ax, double ay, double az,
 			  double rho, double g, bool setnewzero);
 	void Move(const double *pos, double rho, double g, bool setnewzero);
 	void Move(const float *pos, double rho, double g, bool setnewzero);
 		
 	void Translate(double dx, double dy, double dz);
-	void Translate(const Value3D &p) 						{Translate(p.x, p.y, p.z);}
+	void Translate(const Value3D &p)						{Translate(p.x, p.y, p.z);}
 	void Rotate(double a_x, double a_y, double a_z, double c_x, double c_y, double c_z);
-	void Rotate(const Value3D &p, const Point3D &c) 		{Rotate(p.x, p.y, p.z,c.x, c.y, c.z);}
+	void Rotate(const Value3D &p, const Value3D &c)		{Rotate(p.x, p.y, p.z,c.x, c.y, c.z);}
 	bool TranslateArchimede(double rho, double tolerance, double &dz);
-	bool TranslateArchimede(double rho, double tolerance, double &dz, Point3D &cb, double &allvol);
+	bool TranslateArchimede(double rho, double tolerance, double &dz, Value3D &cb, double &allvol);
 	bool Archimede(double rho, double g, double tolerance, double &roll, double &pitch, double &dz);
 	void PCA(double &yaw);
 		
@@ -143,12 +144,12 @@ public:
 	void Reset(double rho, double g);
 	void SetT0(double rho, double g);
 
-	void GZ(double from, double to, double delta, double angle, double rho, double g, 
+	void GZ(double from, double to, double delta, double angle, double rho, double g,
 		double tolerance,
-		Function <bool(String, int pos)> Status, 
+		Function <bool(String, int pos)> Status,
 		UVector<double> &dataangle, UVector<double> &dataGZ, UVector<double> &dataMoment,
 		UVector<double> &vol, UVector<double> &disp, UVector<double> &wett, UVector<double> &wplane,
-		UVector<double> &draft, UVector<Point3D> &dcb, UVector<Point3D> &dcg, String &error,
+		UVector<double> &draft, UVector<Value3D> &dcb, UVector<Value3D> &dcg, String &error,
 		UArray<UVector<double>> &zA, UArray<UVector<double>> &zB, UArray<UVector<double>> &zC);
 	void GZ(double from, double to, double delta, double angleCalc, double rho, double g,
 		double tolerance, UVector<double> &dataangle, UVector<double> &datagz, String &error);
@@ -156,33 +157,19 @@ public:
 	double GMroll(double rho, double g) const;
 	double GMpitch(double rho, double g) const;
 	
-	static void SaveAs(const UArray<Body> &meshes, const UVector<String> &fileNames, MESH_FMT type, MESH_TYPE meshType, 
-		double rho, double g, bool symX, bool symY, int &nNodes, int &nPanels, const UVector<double> &w, const UVector<double> &head, 
+	static void SaveAsHy(const Hydro &hy, const UArray<Body> &meshes, const UVector<String> &fileNames, MESH_FMT type, MESH_TYPE meshType,
+		double rho, double g, bool symX, bool symY, int &nNodes, int &nPanels, const UVector<double> &w, const UVector<double> &head, const Body &standinglid, double epsilon, double gap,
 		bool irregular = false, bool autoIrregular = false, int qtfType = -1, bool getPotentials = false, double h = 300, int numCores = 4);
 	
-	static void SaveAs(const UArray<Body> &meshes, const UVector<String> &fileNames, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY) {
-		int nNodes, nPanels;
-		UVector<double> w, head;
-		SaveAs(meshes, fileNames, type, meshType, rho, g, symX, symY, nNodes, nPanels, w, head);
-	}
-	static void SaveAs(const Body &mesh, String fileName, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY, int &nNodes, int &nPanels) {
-		UArray<Body> meshes;
-		meshes.Add(clone(mesh));
-		UVector<String> fileNames;
-		fileNames << fileName;
-		UVector<double> w, head;
-		SaveAs(meshes, fileNames, type, meshType, rho, g, symX, symY, nNodes, nPanels, w, head);
-	}
-	static void SaveAs(const Body &mesh, String fileName, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY) {
-		int nNodes, nPanels;
-		SaveAs(mesh, fileName, type, meshType, rho, g, symX, symY, nNodes, nPanels);
-	}
+	static void SaveAs(const UArray<Body> &meshes, const UVector<String> &fileNames, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY);
+	static void SaveAs(const Body &mesh, String fileName, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY, int &nNodes, int &nPanels);
+	static void SaveAs(const Body &mesh, String fileName, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY);
 	
 	void SetMass(double m);
 	double GetMass() const	{return dt.M.size() > 0 ? dt.M(0, 0) : 0;}
 	double GetMass_all() const;
-	Point3D GetCG_all() const;
-	Point3D GetCB_all() const;
+	Value3D GetCG_all() const;
+	Value3D GetCB_all() const;
 	
 	void Report(double rho) const;
 	
@@ -198,20 +185,19 @@ public:
 	class Data {
 	public:
 		void Copy(const Data &data);
-		Data& operator=(const Data &data) 	{Copy(data); return *this;};
-		Data() 								{dof.SetCount(6, true);}
-		Data(const Data &data) 				{Copy(data);}
-		Data(const Data &data, int) 		{Copy(data);}
+		Data& operator=(const Data &data)	{Copy(data); return *this;};
+		Data()								{dof.SetCount(6, true);}
+		Data(const Data &data)				{Copy(data);}
+		Data(const Data &data, int)			{Copy(data);}
 		Data(Data &&data) noexcept;
 			
-		Point3D projectionPos = Null, projectionNeg = Null;
+		Value3D projectionPos = Null, projectionNeg = Null;
 		Pointf cgZ0surface = Null;
-		Point3D cb = Null;
-		Point3D cg = Null, cg0 = Null, c0 = Point3D(Null, Null, Null);
-		double Vo = Null;   				// Displaced volume
+		Value3D cb = Null;
+		Value3D cg = Null, cg0 = Null, c0 = Value3D(Null, Null, Null);
+		double Vo = Null;					// Displaced volume
 		MatrixXd M,
-				 Dlin, Dquad, 
-				 C, Cmoor, Cadd,
+				 C,
 				 Aadd;
 		
 		String name;
@@ -221,12 +207,9 @@ public:
 		Surface mesh, under, mesh0;
 		SurfaceBSpline spline, spline0;
 		
-		void SetId(int iid) {
-			//ASSERT(iid >= 0);
-			id = iid;
-		}
+		void SetId(int iid) {id = iid;}
 		
-		UVector<UVector<Point3D>> boundaries;
+		UVector<UVector<Value3D>> boundaries;
 		
 		UVector<bool> dof;
 		
@@ -245,20 +228,20 @@ public:
 	public:
 		void Copy(const ControlData &data);
 		ControlData() {}
-		ControlData(const ControlData &data) 		{Copy(data);}
-		ControlData(const ControlData &data, int) 	{Copy(data);}
+		ControlData(const ControlData &data)		{Copy(data);}
+		ControlData(const ControlData &data, int)	{Copy(data);}
 		ControlData(ControlData &&data) noexcept;
 		
 		struct ControlPoint {
 			String name;
-			Point3D p;
+			Value3D p;
 			
 			void Jsonize(JsonIO &json) {json ("name", name)("p", p);};
 		};
 		struct ControlLoad {
 			String name;
 			bool loaded;
-			Point3D p;
+			Value3D p;
 			double mass;
 			
 			void Jsonize(JsonIO &json) {json ("name", name)("loaded", loaded)("p", p)("mass", mass);};
@@ -549,10 +532,10 @@ public:
 	void SortFrequencies();
 	void SortHeadings(BasicBEM::HeadingType range, BasicBEM::HeadingType rangeMD, BasicBEM::HeadingType rangeQTF);
 	
-	void MapNodes(int ib, UVector<Point3D> &points, Tensor<double, 4> &Apan, Tensor<double, 4> &Bpan) const;
-	void SaveMap(String fileName, String type, int ifr, bool onlyDiagonal, const UVector<int> &ids, const UVector<Point3D> &points, 
+	void MapNodes(int ib, UVector<Value3D> &points, Tensor<double, 4> &Apan, Tensor<double, 4> &Bpan) const;
+	void SaveMap(String fileName, String type, int ifr, bool onlyDiagonal, const UVector<int> &ids, const UVector<Value3D> &points, 
 				 const Tensor<double, 4> &Apan, const Tensor<double, 4> &Bpan) const;
-	void SaveMap(Grid &g, int ifr, bool onlyDiagonal, const UVector<int> &ids, const UVector<Point3D> &points, 
+	void SaveMap(Grid &g, int ifr, bool onlyDiagonal, const UVector<int> &ids, const UVector<Value3D> &points, 
 		const Tensor<double, 4> &Apan, const Tensor<double, 4> &Bpan) const;
 	
 	void SaveAkselos(int ib, String folder) const;
@@ -629,7 +612,7 @@ public:
 
 	inline double B_toDimFactor (int ifr, int idf, int jdf) const {return dt.dimen  ? rho_dim()/rho_ndim() : rho_dim()*pow(dt.len, GetK_AB(idf, jdf))*dt.w[ifr];}
 	inline double B_toNDimFactor(int ifr, int idf, int jdf) const {return !dt.dimen ? 1 : 1/(rho_ndim()*pow(dt.len, GetK_AB(idf, jdf))*dt.w[ifr]);}
-	inline double B_fromDimFactor(int ifr, int idf, int jdf)const {return dt.dimen ? 1 : 1/(rho_ndim()*pow(dt.len, GetK_AB(idf, jdf))*dt.w[ifr]);}
+	inline double B_fromDimFactor(int ifr, int idf, int jdf)const {return dt.dimen	? 1 : 1/(rho_ndim()*pow(dt.len, GetK_AB(idf, jdf))*dt.w[ifr]);}
 	
 	inline double C_toDimFactor (int idf, int jdf) const 		  {return dt.dimen  ? g_rho_dim()/g_rho_ndim() : g_rho_dim()*pow(dt.len, GetK_C(idf, jdf));}
 	inline double C_toNDimFactor(int idf, int jdf) const 		  {return !dt.dimen ? 1 : 1/(g_rho_ndim()*pow(dt.len, GetK_C(idf, jdf)));}
@@ -647,6 +630,7 @@ public:
 	inline VectorXd A_ndim(int idf, int jdf)			const {return dt.A[idf][jdf]	 *A_toNDimFactor(idf, jdf);}
 	inline double A_(bool ndim, int ifr, int idf, int jdf) const {return ndim ? A_ndim(ifr, idf, jdf) : A_dim(ifr, idf, jdf);}
 	MatrixXd A_mat(bool ndim, int ifr, int ib1, int ib2)const;
+	MatrixXd A_mat(bool ndim, int ifr)					const;
 	
 	inline double A_P_dim(int ifr, int idf, int jdf) 	const {return dt.A_P[idf][jdf][ifr]*A_toDimFactor(idf, jdf);}
 	inline double A_P_ndim(int ifr, int idf, int jdf) 	const {return dt.A_P[idf][jdf][ifr]*A_toNDimFactor(idf, jdf);}
@@ -669,6 +653,7 @@ public:
 	VectorXd B_ndim(int idf, int jdf) 	   				const;
 	inline double B_(bool ndim, int ifr, int idf, int jdf)const {return ndim ? B_ndim(ifr, idf, jdf) : B_dim(ifr, idf, jdf);}	
 	MatrixXd B_mat(bool ndim, int ifr, int ib1, int ib2) const;
+	MatrixXd B_mat(bool ndim, int ifr) 					const;
 	
 	inline double B_H_dim(int ifr, int idf, int jdf)  	const {return dt.B_H[idf][jdf][ifr]*B_toDimFactor(ifr, idf, jdf);}
 	inline double B_H_ndim(int ifr, int idf, int jdf) 	const {return dt.B_H[idf][jdf][ifr]*B_toNDimFactor(ifr, idf, jdf);}
@@ -691,25 +676,23 @@ public:
 	
 	inline double C_dim(int ib, int idf, int jdf)   	const {return dt.msh[ib].dt.C(idf, jdf)*C_toDimFactor(idf, jdf);}
 	MatrixXd C_mat(bool ndim, int ib) 				   	const;
+	MatrixXd C_mat(bool ndim) 				   			const;
 	void C_mat_Set(bool ndim, int ib, const MatrixXd &C);
 	void C_dim();	
 	inline double C_ndim(int ib, int idf, int jdf)  	const {return dt.msh[ib].dt.C(idf, jdf)*C_toNDimFactor(idf, jdf);}
 	inline double C_(bool ndim, int ib, int idf, int jdf) const {return ndim ? C_ndim(ib, idf, jdf) : C_dim(ib, idf, jdf);}
 
-	inline double Cmoor_dim(int ib, int idf, int jdf)   const {return dt.msh[ib].dt.Cmoor(idf, jdf)*C_toDimFactor(idf, jdf);}
-	MatrixXd Cmoor_mat(bool ndim, int ib) 			   	const;
-	void Cmoor_mat_Set(bool ndim, int ib, const MatrixXd &C);
-	void Cmoor_dim();	
-	inline double Cmoor_ndim(int ib, int idf, int jdf)  const {return dt.msh[ib].dt.Cmoor(idf, jdf)*C_toNDimFactor(idf, jdf);}
-	inline double Cmoor_(bool ndim, int ib, int idf, int jdf)const {return ndim ? Cmoor_ndim(ib, idf, jdf) : Cmoor_dim(ib, idf, jdf);}
+	inline double Cmoor_dim(int idf, int jdf)   		const {return dt.Cmoor(idf, jdf)*C_toDimFactor(idf, jdf);}
+	MatrixXd Cmoor_mat(bool ndim) const;
+	MatrixXd Cmoor_mat(bool ndim, int ib1, int ib2) const;
+	MatrixXd Cmoor_mat(bool ndim, int ib) const;
+	void Cmoor_mat_Set(bool ndim, const MatrixXd &C);
+	void Cmoor_mat_Set(bool ndim, int ib1, int ib2, const MatrixXd &C);
+	void Cmoor_mat_Set(bool ndim, int ib1, const MatrixXd &C);
+	void Cmoor_dim(bool ndim);	
+	inline double Cmoor_ndim(int idf, int jdf)  const 		{return dt.Cmoor(idf, jdf)*C_toNDimFactor(idf, jdf);}
+	inline double Cmoor_(bool ndim, int idf, int jdf)const 	{return ndim ? Cmoor_ndim(idf, jdf) : Cmoor_dim(idf, jdf);}
 
-	inline double Cadd_dim(int ib, int idf, int jdf)   const {return dt.msh[ib].dt.Cadd(idf, jdf)*C_toDimFactor(idf, jdf);}
-	MatrixXd Cadd_mat(bool ndim, int ib) 			   	const;
-	void Cadd_mat_Set(bool ndim, int ib, const MatrixXd &C);
-	void Cadd_dim(bool ndim, int ib) const;
-	inline double Cadd_ndim(int ib, int idf, int jdf)  const {return dt.msh[ib].dt.Cadd(idf, jdf)*C_toNDimFactor(idf, jdf);}
-	inline double Cadd_(bool ndim, int ib, int idf, int jdf)const {return ndim ? Cadd_ndim(ib, idf, jdf) : Cadd_dim(ib, idf, jdf);}
-	
 	// MD
 	
 	double Md_dim(int idf, int ih, int ifr)  const {
@@ -724,8 +707,9 @@ public:
 	
 	VectorXd Md_dof(bool ndim, int _h, int idf) const;
 	
+	MatrixXd Dlin_dim_mat(int ib1, int ib2) const;
 	MatrixXd Dlin_dim_mat(int ib) const;
-	MatrixXd Dquad_dim_mat(int ib) const;
+	void Dlin_mat_Set(int ib, const MatrixXd &C);
 	
 	MatrixXcd QTF_dof_mat(bool ndim, bool isSum, int _h, int idf, int ib) const;
 		
@@ -779,12 +763,12 @@ public:
 		return std::complex<double>(B_(ndim, ifr, idf, jdf), dt.w[ifr]*(A_(ndim, ifr, idf, jdf) - Ainf_(ndim, idf, jdf))/(!ndim ? 1. : dt.w[ifr]));
 	}
 	
-	std::complex<double> TFS_dim(int ifr, int idf, int jdf) 		const {
+	std::complex<double> TFS_dim(int ifr, int idf, int jdf)			const {
 		//if (dt.sts[idf][jdf].TFS.size() <= ifr)
 		//	return std::complex<double>(Null, Null);
 		return dt.dimenSTS  ? dt.sts[idf][jdf].TFS[ifr]*g_rho_dim()/g_rho_ndim() : dt.sts[idf][jdf].TFS[ifr]*(rho_dim()*pow(dt.len, GetK_AB(idf, jdf))*dt.w[ifr]);
 	}
-	std::complex<double> TFS_ndim(int ifr, int idf, int jdf) 		const {return !dt.dimenSTS ? dt.sts[idf][jdf].TFS[ifr]/**g_rho_ndim()/g_rho_dim()*/ : dt.sts[idf][jdf].TFS[ifr]/(rho_ndim()*pow(dt.len, GetK_AB(idf, jdf))*dt.w[ifr]);}
+	std::complex<double> TFS_ndim(int ifr, int idf, int jdf)		const {return !dt.dimenSTS ? dt.sts[idf][jdf].TFS[ifr]/**g_rho_ndim()/g_rho_dim()*/ : dt.sts[idf][jdf].TFS[ifr]/(rho_ndim()*pow(dt.len, GetK_AB(idf, jdf))*dt.w[ifr]);}
 	std::complex<double> TFS_(bool ndim, int ifr, int idf, int jdf) const {return ndim ? TFS_ndim(ifr, idf, jdf) : TFS_dim(ifr, idf, jdf);}
 	
 	double Tdof_inf(int ib, int idf) const;
@@ -822,9 +806,9 @@ public:
 	   	double rho = Null;        		// density
 	   	double len = 1;					// Length scale
 	   	int dimen = Null;				// false if data is dimensionless
-	    int Nb = Null;          		// number of bodies
-	    int Nf = Null;          		// number of wave frequencies
-	    int Nh = Null;          		// number of wave headings
+	    int Nb = Null;					// number of bodies
+	    int Nf = Null;					// number of wave frequencies
+	    int Nh = Null;					// number of wave headings
 	 	
 		UArray<UArray<VectorXd>> A;		// [6*Nb][6*Nb][Nf]	Added mass
 		UArray<UArray<VectorXd>> Ainf_w;// [6*Nb][6*Nb][Nf]	Infinite frequency added mass (w)
@@ -850,6 +834,8 @@ public:
 	    Forces sc_pot; 					// Scattering obtained through potentials
 	   	Forces fk_pot; 					// Froude-Krylov obtained through potentials
 	   	Forces fk_pot_bmr;				// Froude-Krylov obtained by BEMRosetta
+	   	
+	   	MatrixXd Cmoor, Dlin;        			// (6*Nb, 6*Nb)  	Mooring stiffness
 	   	
 	   	RAO rao;
 	    
@@ -879,7 +865,7 @@ public:
 	   	UArray<Body> msh, lids, css;			// [Nb]
 	   	
 	   	Body standinglid;						// Standing waves lid
-	   	double epsilon = Null, gap = Null;		// Standing waves damping parameters
+	   	double epsilon = 0, gap = Null;		// Standing waves damping parameters
 	   	
 	   	UArray<UArray<UArray<UArray<std::complex<double>>>>> pots_rad;		// [Nb][Np][6][Nf]	Radiation complex potentials
 	   	UArray<UArray<UArray<UArray<std::complex<double>>>>> pots_dif;		// [Nb][Np][Nh][Nf]	Diffraction complex potentials
@@ -912,7 +898,7 @@ public:
         		pots_dif = clone(other.pots_dif);
     		}
 	
-			UVector<Point3D> points;
+			UVector<Value3D> points;
 			Tensor<std::complex<double>, 3> pots_rad;		// [Np][6][Nf]	Radiation complex potentials
 	   		Tensor<std::complex<double>, 3> pots_dif;		// [Np][Nh][Nf]	Diffraction complex potentials			
 		};
@@ -943,8 +929,8 @@ public:
 	};
 	Data dt;
 	
-	UVector<Point3D> listPointsTemp;		// Temporal list before being set in fsPoints, freePoints and mesh points 
-	UVector<Point3D> GetListPointsTemp(bool withPotentials) const;
+	UVector<Value3D> listPointsTemp;		// Temporal list before being set in fsPoints, freePoints and mesh points 
+	UVector<Value3D> GetListPointsTemp(bool withPotentials) const;
 	
 	static int idCount;
 	
@@ -973,7 +959,7 @@ public:
 	void SaveCase(String folder, BEM_FMT solver, bool x0z, bool y0z,
 			bool irregular, bool autoIrregular, int qtfType, bool autoQTF,
 			bool bin, int numCases, int numThreads, 
-			bool withPotentials, bool withMesh, const UVector<bool> &listDOF, UVector<Point3D> &listPoints);
+			bool withPotentials, bool withMesh, const UVector<bool> &listDOF, UVector<Value3D> &listPoints);
 	
 	void SaveCSVMat(String file) const;
 	void SaveCSVTable(String file) const;
@@ -991,7 +977,7 @@ public:
 				 PLOT_TFS_1, PLOT_TFS_2, PLOT_MD, PLOT_B_H, PLOT_A_P, PLOT_B_P, 
 				 PLOT_FORCE_FK_1_P, PLOT_FORCE_FK_2_P, PLOT_FORCE_SC_1_P, PLOT_FORCE_SC_2_P,
 				 PLOT_FORCE_FK_1_P_BMR, PLOT_FORCE_FK_2_P_BMR, PLOT_UNKNOWN};
-	enum DataMatrix {MAT_K, MAT_A, MAT_DAMP_LIN, MAT_M, MAT_KMOOR, MAT_DAMP_QUAD, MAT_KADD};
+	enum DataMatrix {MAT_K, MAT_A, MAT_DAMP_LIN, MAT_M, MAT_KMOOR};
 				 
 	static const char *StrDataToPlot(DataToPlot dataToPlot) {
 		return strDataToPlot[dataToPlot];
@@ -1002,30 +988,7 @@ public:
 	bool IsLoadedA_P   (int i = 0, int j = 0)const {return dt.A_P.size() > i && dt.A_P[i].size() > j && dt.A_P[i][j].size() > 0 && IsNum(dt.A_P[i][j][0]);}
 	bool IsLoadedAinf  (int i = 0, int j = 0)const {return dt.Ainf.rows() > i && dt.Ainf.cols() > j && IsNum(dt.Ainf(i, j));}
 	bool IsLoadedA0	   (int i = 0, int j = 0)const {return dt.A0.rows() > i && dt.A0.cols() > j && IsNum(dt.A0(i, j));}
-	bool IsLoadedDlin(int ib = 0, int idf = 0, int jdf = 0)	const {
-		if (dt.Nb <= ib)
-			return false;
-		if (ib < 0) {
-			for (ib = 0; ib < dt.Nb; ++ib) {
-				if (IsLoadedDlin(ib, idf, jdf))
-					return true;
-			}
-			return false;
-		} else
-			return dt.msh[ib].dt.Dlin.size() > 0 && dt.msh[ib].dt.Dlin.rows() > idf && dt.msh[ib].dt.Dlin.cols() > jdf && IsNum(dt.msh[ib].dt.Dlin(idf, jdf));
-	}	
-	bool IsLoadedDquad(int ib = 0, int idf = 0, int jdf = 0)	const {
-		if (dt.Nb <= ib)
-			return false;
-		if (ib < 0) {
-			for (ib = 0; ib < dt.Nb; ++ib) {
-				if (IsLoadedDquad(ib, idf, jdf))
-					return true;
-			}
-			return false;
-		} else
-			return dt.msh[ib].dt.Dquad.size() > 0 && dt.msh[ib].dt.Dquad.rows() > idf && dt.msh[ib].dt.Dquad.cols() > jdf && IsNum(dt.msh[ib].dt.Dquad(idf, jdf));
-	}
+	bool IsLoadedDlin(int idf = 0, int jdf = 0) const {return dt.Dlin.rows() > idf && dt.Dlin.cols() > jdf && IsNum(dt.Dlin(idf, jdf));}
 	bool IsLoadedB	   (int i = 0, int j = 0)const {return dt.B.size() > i && dt.B[i].size() > j && dt.B[i][j].size() > 0 && IsNum(dt.B[i][j][0]);}
 	bool IsLoadedB_H   (int i = 0, int j = 0)const {return dt.B_H.size() > i && dt.B_H[i].size() > j && dt.B_H[i][j].size() > 0 && IsNum(dt.B_H[i][j][0]);}
 	bool IsLoadedB_P   (int i = 0, int j = 0)const {return dt.B_P.size() > i && dt.B_P[i].size() > j && dt.B_P[i][j].size() > 0 && IsNum(dt.B_P[i][j][0]);}
@@ -1036,31 +999,8 @@ public:
 				return true;
 		return false;
 	}
-	bool IsLoadedCmoor(int ib = 0, int idf = 0, int jdf = 0) const {
-		if (dt.Nb <= ib)
-			return false;
-		if (ib < 0) {
-			for (ib = 0; ib < dt.Nb; ++ib) {
-				if (IsLoadedCmoor(ib, idf, jdf))
-					return true;
-			}
-			return false;
-		} else
-			return dt.msh[ib].dt.Cmoor.size() > 0 && dt.msh[ib].dt.Cmoor.rows() > idf && dt.msh[ib].dt.Cmoor.cols() > jdf && IsNum(dt.msh[ib].dt.Cmoor(idf, jdf));
-	}
-	bool IsLoadedCadd(int ib = 0, int idf = 0, int jdf = 0) const {
-		if (dt.Nb <= ib)
-			return false;
-		if (ib < 0) {
-			for (ib = 0; ib < dt.Nb; ++ib) {
-				if (IsLoadedCadd(ib, idf, jdf))
-					return true;
-			}
-			return false;
-		} else
-			return dt.msh[ib].dt.Cadd.size() > 0 && dt.msh[ib].dt.Cadd.rows() > idf && dt.msh[ib].dt.Cadd.cols() > jdf && IsNum(dt.msh[ib].dt.Cadd(idf, jdf));
-	}
-	bool IsLoadedM(int ib = 0, int idf = 0, int jdf = 0)	const {return dt.Nb > ib && dt.msh[ib].dt.M.size() > 0 && dt.msh[ib].dt.M.rows() > idf && dt.msh[ib].dt.M.cols() > jdf && IsNum(dt.msh[ib].dt.M(idf, jdf));}
+	bool IsLoadedCmoor(int ib = 0, int idf = 0, int jdf = 0) const {return dt.Cmoor.rows() > idf && dt.Cmoor.cols() > jdf && IsNum(dt.Cmoor(idf, jdf));}
+	bool IsLoadedM(int ib = 0, int idf = 0, int jdf = 0)	 const {return dt.Nb > ib && dt.msh[ib].dt.M.size() > 0 && dt.msh[ib].dt.M.rows() > idf && dt.msh[ib].dt.M.cols() > jdf && IsNum(dt.msh[ib].dt.M(idf, jdf));}
 	bool IsLoadedAnyM() const {
 		for (int ib = 0; ib < dt.Nb; ++ib)
 			if (dt.msh[ib].dt.M.size() >= 36)
@@ -1211,7 +1151,7 @@ public:
 	void GetDampingMatrix(double critDamp);
 	void GetB_H(int &num);
 	static VectorXcd GetRAO(double w, const MatrixXd &Aw, const MatrixXd &Bw, const VectorXcd &Fwh, 
-				const MatrixXd &C, const MatrixXd &M, const MatrixXd &D, const MatrixXd &D2, double critDamp);
+				const MatrixXd &C, const MatrixXd &M, const MatrixXd &D, double critDamp);
 	void GetC();
 	VectorXd GetC_KX(double w, const MatrixXd &Aw, const VectorXcd &Fwh, const VectorXd &RAOre, const MatrixXd &M);
 	void InitAinf_w();
@@ -1384,8 +1324,8 @@ public:
 	void LoadListPointsTemp(UVector<bool> &idPanels, MatrixXi &idPanelsM, UVector<int> &idFs, UVector<int> &idRest);
 	
 	enum ParamsToProcess {
-		P_A, P_B, P_M, P_Fex, P_Stiff, P_Stiff_add, P_Dlin, P_Dquad, P_MeanDrift, P_QTF_SUM, P_QTF_DIF, P_NUM};
-	// "A", "B", "M", "Fex", "Stiff", "Stiff_add", "Dlin", "Dquad", "Mean Drift", "QTF_+",   "QTF_-"};
+		P_A, P_B, P_M, P_Fex, P_Stiff, P_Stiff_add, P_Dlin, P_MeanDrift, P_QTF_SUM, P_QTF_DIF, P_NUM};
+	// "A", "B", "M", "Fex", "Stiff", "Stiff_add", "Dlin", "Mean Drift", "QTF_+",   "QTF_-"};
 	static const UVector<String> paramsToProcess;
 	
 protected:
@@ -1432,7 +1372,7 @@ private:
 class HydrostarBody : public Body {
 public:
 	static String LoadHst(UArray<Body> &mesh, String fileName, bool &y0z, bool &x0z);
-	static void SaveHST(String fileName, const Surface &surf, bool y0z, bool x0z);
+	static void SaveHST(String fileName, const Surface &surf, bool y0z, bool x0z, const Body &standinglid, double epsilon);
 		
 	virtual ~HydrostarBody() noexcept {}
 
@@ -1467,8 +1407,8 @@ public:
 	static String LoadDat(UArray<Body> &mesh, Hydro &hy, String fileName);
 	static String LoadDatANSYSTOAQWA(UArray<Body> &mesh, Hydro &hy, String fileName);
 	static String LoadLis(UArray<Body> &mesh, String fileName, double g, bool &y0z, bool &x0z);
-	static void SaveDat(String fileName, const UArray<Body> &meshes, const UArray<Surface> &surf, double rho, double g, bool y0z, bool x0z,
-			const UVector<double> &w, const UVector<double> &head, bool irregular, bool autoIrregular, 
+	static void SaveDat(String fileName, const UArray<Body> &meshes, const Hydro &hy, const UArray<Surface> &surf, double rho, double g, bool y0z, bool x0z,
+			const UVector<double> &w, const UVector<double> &head, const Body &standinglid, double epsilon, double gap, bool irregular, bool autoIrregular, 
 			int qtfType, bool getPotentials = false, double h = 300, int numCores = 4);
 
 	virtual ~AQWABody() noexcept {}
@@ -1531,7 +1471,7 @@ public:
 	bool Load_frc(String fileName, int ialtfrc = -1);
 	void Save_4(String fileName, bool force_T = false) const;
 	
-	void SaveCase(String folder, int numThreads, bool x0z, bool y0z, UVector<Point3D> &listPoints, 
+	void SaveCase(String folder, int numThreads, bool x0z, bool y0z, UVector<Value3D> &listPoints, 
 					bool irregular, bool autoIrregular, int qtfType, bool autoQTF) const;
 	bool Load_pot(String fileName, int iperin);
 	
@@ -1551,7 +1491,7 @@ protected:
 	bool Load_frc1_3(String fileName, int ib);
 	
 	bool Load_out(String fileName, Function <bool(String, int)> Status);							
-	//static bool Load_mcn(String fileName, int nb, UVector<Point3D> &refPoint, UVector<Pointf> &refWave);
+	//static bool Load_mcn(String fileName, int nb, UVector<Value3D> &refPoint, UVector<Pointf> &refWave);
 	//virtual bool Load_HDF(Function <bool(String, int)> Status) {NEVER();	return false;}
 	void Load_A(FileInLine &in, MatrixXd &A);
 	bool Load_Scattering(String fileName, int &iperout);
@@ -1579,7 +1519,7 @@ protected:
 	void Save_12(String fileName, bool isSum, Function <bool(String, int)> Status,
 				bool force_T = false, bool force_Deg = true, int qtfHeading = Null, double heading = Null) const;
 	void Save_789(String fileName, bool force_T/*, bool force_Deg*/) const;
-	void Save_frc2(String fileName, bool force1st, int qtfType, bool onlyMeanDrift, UVector<Point3D> &listPoints, bool is6) const;
+	void Save_frc2(String fileName, bool force1st, int qtfType, bool onlyMeanDrift, UVector<Value3D> &listPoints, bool is6) const;
 	void Save_pot(String fileName, bool withMesh, bool x0z, bool y0z, const UArray<Body> &lids, bool irregular, bool autoirregular, bool is6) const;
 	void Save_pt2(String fileName) const;
 	void Save_fdf(String fileName, double rpart) const;
@@ -1612,20 +1552,20 @@ public:
 	
 	int Load_ControlFile(String fileName, bool &ismrel);
 	void SaveCase(String folder, bool bin, int numCases, int numThreads, bool x0z, bool y0z, 
-				const UVector<Point3D> &listPoints, bool ismrel, bool irregular, bool autoIrregular) const;
+				const UVector<Value3D> &listPoints, bool ismrel, bool irregular, bool autoIrregular) const;
 	UVector<String> Check() const;
 	
 	bool LoadHydrostatic(String fileName, int ib);
 
 private:
 	void SaveFolder0(String folderBase, bool bin, int numCases, bool deleteFolder, int numThreads, bool x0z, bool y0z, 
-				const UVector<Point3D> &listPoints, bool ismrel, bool irregular, bool autoIrregular) const;
+				const UVector<Value3D> &listPoints, bool ismrel, bool irregular, bool autoIrregular) const;
 	static void OutMatrix(FileOut &out, String header, const MatrixXd &mat);
 	static void InMatrix(LineParser &f, MatrixXd &mat);
 		
 	void Save_Hydrostatic(String folderInput, bool ismrel) const;
 	void Save_ControlFile(String folderInput, const UVector<double> &freqs,
-							int numThreads, bool remove_irr_freq, const UVector<Point3D> &listPoints, bool ismrel) const;
+							int numThreads, bool remove_irr_freq, const UVector<Value3D> &listPoints, bool ismrel) const;
 	void Save_Settings(String folderInput) const;
 	void Save_Bat(String folder, String batname, String caseFolder, /*bool bin, */String solvName, String meshName) const;
 };
@@ -1669,7 +1609,7 @@ public:
 	void SaveDatBody(String file); 
 	
 	void SaveCase(String folder, bool bin, int numCases, BEM_FMT solver, int numThreads, bool x0z, const UVector<bool> &listDOF, bool irregular, bool autoIrregular, int qtfType) const;
-	void SaveCase_Capy(String folder, int numThreads, bool withPotentials, bool withMesh, bool x0z, bool y0z, bool irregular, bool autoIrregular) const;
+	void SaveCase_Capy(String folder, int numThreads, bool withPotentials, bool withMesh, bool x0z, bool y0z, bool irregular, bool autoIrregular, int qtfType) const;
 	
 	void Save_Cal(String folder, const UVector<double> &freqs, /*const UVector<int> &nodes, const UVector<int> &panels, */int solver, 
 					bool x0z, const UVector<bool> &listDOF, int qtfType) const;
@@ -1712,7 +1652,7 @@ private:
 	void Save_Bat(String folder, String batname, String caseFolder, bool bin, 
 				String preName, String hydroName, String solvName, String postName, 
 				String QTFpreName, String QTFsolvName, String QTFpostName, int numThreads, int qtfType) const;
-	void Save_Body_cal(String folder, int ib, String meshFile, const Body &mesh, bool x0z, const Point3D &cg, 
+	void Save_Body_cal(String folder, int ib, String meshFile, const Body &mesh, bool x0z, const Value3D &cg, 
 				double rho, double g, const UArray<Body> &lid) const;
 	void Save_Body_bat(String folder, String caseFolder, const UVector<String> &meshes, String meshName, bool bin) const;
 	void Save_Input(String folder, int solver) const;
@@ -1757,7 +1697,7 @@ public:
 	virtual ~HydroStar() noexcept {}
 	
 	static bool Load_HDF(Wamit &wam, Function <bool(String, int)> Status);
-	static bool Load_MCN(String fileName, int nb, UVector<Point3D> &refPoint, UVector<Pointf> &refWave);
+	static bool Load_MCN(String fileName, int nb, UVector<Value3D> &refPoint, UVector<Pointf> &refWave);
 	void SaveCase(String folder, bool withPotentials, bool x0z, bool y0z, 
 				const UVector<bool> &listDOF, bool irregular, bool autoIrregular, int qtfType, bool autoQTF) const;
 
@@ -1775,7 +1715,7 @@ class OrcaWave : public Hydro {
 public:
 	OrcaWave() {}
 	String Load(String file, double rho = Null);
-	void SaveCase_OW_YML(String folder, bool bin, int numThreads, bool withPotentials, bool withMesh, bool x0z, bool y0z, UVector<Point3D> &listPoints,
+	void SaveCase_OW_YML(String folder, bool bin, int numThreads, bool withPotentials, bool withMesh, bool x0z, bool y0z, UVector<Value3D> &listPoints,
 						bool irregular, bool autoIrregular, int qtfType, bool autoQTF) const;
 	virtual ~OrcaWave() noexcept {}	
 	
@@ -2378,7 +2318,7 @@ public:
 	struct Connection : Moveable<Connection> {
 		String name;
 		String where;
-		Point3D p;
+		Value3D p;
 		void Jsonize(JsonIO &json);
 	};
 	UVector<Connection> connections;	
@@ -2639,7 +2579,7 @@ public:
 	Grid grdNodes, grdPanels;
 };
 
-#include "orca.h"
+#include "orcadll.h"
 
 typedef void (*error_callback_t)(const char *, void *);
 
@@ -2669,8 +2609,8 @@ struct BMR_Data {
 	Orca orca;
 	int threadCount = -1;
 	UVector<String> paramList;
-	UArray<Point3D> centreList;
-	Point3D centreOrca = Point3D(0, 0, 0);
+	UArray<Value3D> centreList;
+	Value3D centreOrca = Value3D(0, 0, 0);
 	int numOrcaTries = 4;
 #endif
 };

@@ -243,8 +243,12 @@ String CapyNC_Load(const char *file, UArray<Hydro> &hydros, int &num) {
 			if (!(pan.size(1) == 4 && pan.size(2) == 3))
 				throw Exc(t_("Wrong dimension in mesh_vertices 2"));
 		}
-		if (cdf.ExistVar("radiation_pressure")) {
-			cdf.GetDouble("radiation_pressure", rad_press);
+		bool ol, nw;
+		if ((ol = cdf.ExistVar("radiation_pressure")) || (nw = cdf.ExistVar("pressure_hull_radiation"))) {
+			if (ol)
+				cdf.GetDouble("radiation_pressure", rad_press);
+			else
+				cdf.GetDouble("pressure_hull_radiation", rad_press);
 			if (!(numaxisF == rad_press.GetNumAxis()))
 				throw Exc(t_("Wrong dimension in radiation_pressure"));		
 
@@ -256,8 +260,11 @@ String CapyNC_Load(const char *file, UArray<Hydro> &hydros, int &num) {
 			if (!(rad_press.size(2) == 2 && rad_press.size(3) == Nftotal && rad_press.size(4) == 6*Nb && rad_press.size(5) == numPan))
 				throw Exc(t_("Wrong dimension in radiation_pressure 2"));
 		}
-		if (cdf.ExistVar("diffraction_pressure")) {
-			cdf.GetDouble("diffraction_pressure", dif_press);
+		if ((ol = cdf.ExistVar("diffraction_pressure")) || (nw = cdf.ExistVar("pressure_hull_diffraction"))) {
+			if (ol)
+				cdf.GetDouble("diffraction_pressure", dif_press);
+			else
+				cdf.GetDouble("pressure_hull_diffraction", dif_press);
 			if (!(numaxisF == dif_press.GetNumAxis()))
 				throw Exc(t_("Wrong dimension in diffraction_pressure"));		
 		
@@ -269,8 +276,11 @@ String CapyNC_Load(const char *file, UArray<Hydro> &hydros, int &num) {
 			if (!(dif_press.size(2) == 2 && dif_press.size(3) == Nftotal && dif_press.size(4) == Nh && dif_press.size(5) == numPan))
 				throw Exc(t_("Wrong dimension in diffraction_pressure 2"));
 		}
-		if (cdf.ExistVar("incident_pressure")) {
-			cdf.GetDouble("incident_pressure", inc_press);
+		if ((ol = cdf.ExistVar("incident_pressure")) || (nw = cdf.ExistVar("pressure_hull_incident"))) {
+			if (ol)
+				cdf.GetDouble("incident_pressure", inc_press);
+			else
+				cdf.GetDouble("pressure_hull_incident", inc_press);
 			if (!(numaxisF == inc_press.GetNumAxis()))
 				throw Exc(t_("Wrong dimension in incident_pressure"));		
 		
@@ -402,7 +412,9 @@ String CapyNC_Load(const char *file, UArray<Hydro> &hydros, int &num) {
 						Panel &p = msh.panels.Add();
 				
 						for (int i = 0; i < 4; ++i) {
-							Point3D pnt(pan(ipall, i, 0), pan(ipall, i, 1), pan(ipall, i, 2));
+							Value3D pnt(pan(ipall, i, 0), pan(ipall, i, 1), pan(ipall, i, 2));
+							if (pnt.y < 0)
+								int kk = 1;
 							p.id[i] = FindAdd(msh.nodes, pnt);
 						}
 					}
@@ -467,7 +479,11 @@ String CapyNC_Load(const char *file, UArray<Hydro> &hydros, int &num) {
 }
 
 void Nemoh::SaveCase_Capy(String folder, int numThreads, bool withPotentials, bool withMesh, bool x0z, bool y0z,  
-				bool irregular, bool autoIrregular) const {
+				bool irregular, bool autoIrregular, int qtfType) const {
+	bool domeandrift = qtfType == 19;		
+	if (domeandrift)
+		withPotentials = withMesh = true;	
+					
 	DirectoryCreate(folder);
 	String name = "capytaine_case";
 	String fileBat  = folder / "capytaine.bat";
@@ -499,7 +515,7 @@ void Nemoh::SaveCase_Capy(String folder, int numThreads, bool withPotentials, bo
 			"import capytaine as cpt\n"
 			"from capytaine.io.xarray import problems_from_dataset\n"
 			"from capytaine.bem.airy_waves import airy_waves_pressure\n"
-			"from capytaine.post_pro.rao import rao\n"
+			"from capytaine.post_pro.rao import rao as compute_rao\n"
 			"from packaging.version import Version\n"
 			"import xarray as xr\n"
 			"\n"
@@ -513,6 +529,7 @@ void Nemoh::SaveCase_Capy(String folder, int numThreads, bool withPotentials, bo
 
 	bool dorao = false;
 	
+	spy << "# SET UP BODIES\n";
 	for (int ib = 0; ib < dt.Nb; ++ib) {
 		const Body &b = dt.msh[ib];
 		
@@ -593,6 +610,11 @@ void Nemoh::SaveCase_Capy(String folder, int numThreads, bool withPotentials, bo
 	for (int iw = 0; iw < dt.w.size(); ++iw) 
 		somega << ", " << dt.w[iw];
 	somega << "]";
+	
+	spy <<  "omega = " << somega << "\n"
+			"if Version(cpt.__version__) >= Version('3.1.0'):\n"
+			"    omega.pop(0)\n";
+	
 	for (int ih = 0; ih < dt.head.size(); ++ih) {
 		if (ih > 0)
 			shead << ", ";
@@ -602,41 +624,38 @@ void Nemoh::SaveCase_Capy(String folder, int numThreads, bool withPotentials, bo
 	
 	spy <<	"all_bodies = cpt.FloatingBody.join_bodies(*list_of_bodies)\n"
 			"test_matrix = xr.Dataset(coords={\n"
-		    "    'omega': " << somega << ",\n"
+		    "    'omega': omega,\n"
 		    "    'wave_direction': " << shead << ",\n"
 		    "    'radiating_dof': list(all_bodies.dofs),\n"
 		    "    'water_depth': " << (dt.h > 0 ? FormatDouble(dt.h) : "np.inf") << ",\n"
 		    "    'rho': " << dt.rho << "\n"
 		    "})\n\n";
 
-	spy <<	"solver = cpt.BEMSolver()\n"
-			"pbs = problems_from_dataset(test_matrix, all_bodies)\n"
-			"results = solver.solve_all(pbs, keep_details=True)\n"
-			"ds = cpt.assemble_dataset(results)\n"
-			"\n"
-			"mesh = all_bodies.mesh\n"
+	bool details = withMesh || withPotentials;
+	spy <<	"# SOLVE HYDRODYNAMICS\n"
+			"solver = cpt.BEMSolver()\n"
+			"if Version(cpt.__version__) < Version('3.1.0'):\n"
+			"    pbs = problems_from_dataset(test_matrix, all_bodies)\n"
+			"    results = solver.solve_all(pbs" << (details ? ", keep_details=True" : "") << ")\n"
+			"    ds = cpt.assemble_dataset(results)\n"
+			"    mesh = all_bodies.mesh\n"
+			"else:\n"
+			"    ds = solver.fill_dataset(test_matrix, all_bodies, hydrostatics=True" << (details ? ", keep_details=True, mesh=True" : "") << ")\n"
 			"\n";
 	
-	MatrixXd Dlin(6*dt.Nb,6 *dt.Nb), Cmoor(6*dt.Nb,6 *dt.Nb);
-	Dlin.setZero();
-	Cmoor.setZero();
-	
-	for (int ib = 0; ib < dt.Nb; ++ib) {
-		if (dt.msh[0].dt.Dlin.size() == 36)
-			Dlin.block(6*ib, 6*ib, 6, 6) = dt.msh[0].dt.Dlin;
-		if (dt.msh[0].dt.Cmoor.size() == 36)
-			Cmoor.block(6*ib, 6*ib, 6, 6) = dt.msh[0].dt.Cmoor;
-	}
+	MatrixXd Cmoor;
+	Cmoor = Cmoor_mat(false);
 	
 	if (dorao) {
-		if (Dlin.cwiseAbs().maxCoeff() != 0) {
+		spy << "# COMPUTING RAO\n";
+		if (dt.Dlin.size() == sqr(6*dt.Nb) && dt.Dlin.cwiseAbs().maxCoeff() != 0) {
 			spy <<  "my_dissipation = all_bodies.add_dofs_labels_to_matrix([\n";
 			for (int r = 0; r < 6*dt.Nb; ++r) {
 				spy << "    [";
 				for (int c = 0; c < 6*dt.Nb; ++c) {
 					if (c > 0)
 						spy << ", ";
-					spy << Dlin(r, c);
+					spy << dt.Dlin(r, c);
 				}
 				spy << "]";
 				if (r < 6*dt.Nb-1)
@@ -645,7 +664,7 @@ void Nemoh::SaveCase_Capy(String folder, int numThreads, bool withPotentials, bo
 			}
 			spy << "])\n\n";
 		}
-		if (Cmoor.cwiseAbs().maxCoeff() != 0) {
+		if (dt.Cmoor.size() == sqr(6*dt.Nb) && Cmoor.cwiseAbs().maxCoeff() != 0) {
 			spy <<  "my_stiffness = all_bodies.add_dofs_labels_to_matrix([\n";
 			for (int r = 0; r < 6*dt.Nb; ++r) {
 				spy << "    [";
@@ -661,42 +680,56 @@ void Nemoh::SaveCase_Capy(String folder, int numThreads, bool withPotentials, bo
 			}
 			spy << "])\n\n";
 		}
-		spy <<	"ds['RAO'] = rao(ds";
+		spy <<	"ds['RAO'] = compute_rao(ds";
 		
-		if (Dlin.cwiseAbs().maxCoeff() != 0) 
+		if (dt.Dlin.size() == sqr(6*dt.Nb) && dt.Dlin.cwiseAbs().maxCoeff() != 0) 
 			spy << ", dissipation = my_dissipation";
-		if (Cmoor.cwiseAbs().maxCoeff() != 0) 
+		if (Cmoor.size() == sqr(6*dt.Nb)   && Cmoor.cwiseAbs().maxCoeff() != 0) 
 			spy << ", stiffness = my_stiffness";
 					
 		spy <<	")\n";
 	}
 	
-	spy <<	"ds.coords['space_coordinate'] = ['x', 'y', 'z']\n";
+	if (domeandrift) {
+		spy << "if Version(cpt.__version__) >= Version('3.1.0'):\n"
+		       "    ds.update(cpt.compute_near_field_mean_drift_force(ds, all_bodies, rao=ds['RAO']))\n";
+	}
+	
+	spy << "\n";
+	spy << "if Version(cpt.__version__) >= Version('3.1.0'):\n"
+		   "    test_matrix_inf_freq = test_matrix.copy()\n"
+		   "    test_matrix_inf_freq['omega'] = [float('inf')]\n"
+		   "    ds_inf_freq = solver.fill_dataset(test_matrix_inf_freq, all_bodies, keep_details=False)\n"
+		   "    ds = xr.merge([ds, ds_inf_freq], join='outer', compat='no_conflicts')\n";
+	spy << "else:\n"
+	       "    ds.coords['space_coordinate'] = ['x', 'y', 'z']\n";
+	       
 	if (withMesh) 
-		spy <<	"ds['mesh_vertices'] = (['face', 'vertices_of_face', 'space_coordinate'], mesh.vertices[mesh.faces])\n"
-				"ds['mesh_faces_center'] = (['face', 'space_coordinate'], mesh.faces_centers)\n";
+		spy <<	"    ds['mesh_vertices'] = (['face', 'vertices_of_face', 'space_coordinate'], mesh.vertices[mesh.faces])\n"
+				"    ds['mesh_faces_center'] = (['face', 'space_coordinate'], mesh.faces_centers)\n";
 				
 	if (withMesh && withPotentials) {
-		spy <<	"ds['incident_pressure'] = (\n"
-				"    ['omega', 'wave_direction', 'face'],\n"
-				"    np.zeros((ds.sizes['omega'], ds.sizes['wave_direction'], all_bodies.mesh.nb_faces,), dtype=np.complex128),\n"
-				")\n"
-				"ds['diffraction_pressure'] = (\n"
-				"    ['omega', 'wave_direction', 'face'],\n"
-				"    np.zeros((ds.sizes['omega'], ds.sizes['wave_direction'], all_bodies.mesh.nb_faces), dtype=np.complex128),\n"
-				")\n"
-				"ds['radiation_pressure'] = (\n"
-				"    ['omega', 'radiating_dof', 'face'],\n"
-				"    np.zeros((ds.sizes['omega'], ds.sizes['radiating_dof'], all_bodies.mesh.nb_faces), dtype=np.complex128),\n"
-				")\n"
-				"\n";
-	
-		spy <<	"for res in results:\n"
-    			"    if isinstance(res.problem, cpt.DiffractionProblem):\n"
-        		"        ds['diffraction_pressure'].loc[dict(omega=res.omega, wave_direction=res.wave_direction)] = res.pressure[:mesh.nb_faces]\n"
-        		"        ds['incident_pressure'].loc[dict(omega=res.omega, wave_direction=res.wave_direction)] = airy_waves_pressure(mesh, res)\n"
-    			"    elif isinstance(res.problem, cpt.RadiationProblem):\n"
-        		"        ds['radiation_pressure'].loc[dict(omega=res.omega, radiating_dof=res.radiating_dof)] = res.pressure[:mesh.nb_faces]\n"
+		spy <<	"    incident_pressure = 'incident_pressure'\n"
+				"    diffraction_pressure = 'diffraction_pressure'\n"
+				"    radiation_pressure = 'radiation_pressure'\n"
+				"    ds[incident_pressure] = (\n"
+				"        ['omega', 'wave_direction', 'face'],\n"
+				"        np.zeros((ds.sizes['omega'], ds.sizes['wave_direction'], all_bodies.mesh.nb_faces,), dtype=np.complex128),\n"
+				"    )\n"
+				"    ds[diffraction_pressure] = (\n"
+				"        ['omega', 'wave_direction', 'face'],\n"
+				"        np.zeros((ds.sizes['omega'], ds.sizes['wave_direction'], all_bodies.mesh.nb_faces), dtype=np.complex128),\n"
+				"    )\n"
+				"    ds[radiation_pressure] = (\n"
+				"        ['omega', 'radiating_dof', 'face'],\n"
+				"        np.zeros((ds.sizes['omega'], ds.sizes['radiating_dof'], all_bodies.mesh.nb_faces), dtype=np.complex128),\n"
+				"    )\n"
+				"    for res in results:\n"
+    			"        if isinstance(res.problem, cpt.DiffractionProblem):\n"
+        		"            ds[diffraction_pressure].loc[dict(omega=res.omega, wave_direction=res.wave_direction)] = res.pressure[:mesh.nb_faces]\n"
+        		"            ds[incident_pressure].loc[dict(omega=res.omega, wave_direction=res.wave_direction)] = airy_waves_pressure(mesh, res)\n"
+    			"        elif isinstance(res.problem, cpt.RadiationProblem):\n"
+        		"            ds[radiation_pressure].loc[dict(omega=res.omega, radiating_dof=res.radiating_dof)] = res.pressure[:mesh.nb_faces]\n"
         		"\n";
 
 	}
@@ -710,7 +743,10 @@ void Nemoh::SaveCase_Capy(String folder, int numThreads, bool withPotentials, bo
 			"    def extract_dof_values(mesh, dof):\n"
 			"        from capytaine.bodies.dofs import AbstractDof\n"
 			"        if isinstance(dof, AbstractDof):\n"
-			"            return dof.evaluate_motion_at_points(mesh.faces_centers)\n"
+			"            if Version(cpt.__version__) < Version('3.1.0'):\n"
+			"                return dof.evaluate_motion_at_points(mesh.faces_centers)\n"
+			"            else:\n"
+			"                return dof.evaluate_motion(mesh)\n"
 			"        else:\n"
 			"            return dof\n"
 			"    ds['dof_definition'] = (['radiating_dof', 'face', 'point_coordinates'], np.array([extract_dof_values(all_bodies.mesh, all_bodies.dofs[dof]) for dof in all_bodies.dofs]))\n"

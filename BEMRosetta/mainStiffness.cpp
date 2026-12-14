@@ -156,8 +156,6 @@ void MainMatrixKA::PrintData() {
 								sdata = Hydro::M_units(r, c);
 							else if (what == Hydro::MAT_DAMP_LIN)
 								sdata = Hydro::B_units(Ndim, r, c);
-							else if (what == Hydro::MAT_DAMP_QUAD)
-								sdata = Hydro::D2_units(Ndim, r, c);
 						} else {
 							double val = data[i](r, c);
 							if (!IsNum(val)) 
@@ -193,9 +191,6 @@ void MainMatrixKA::SetLabels() {
 	} else if (what == Hydro::MAT_KMOOR) {
 		label.SetText(F(t_("Mooring Stiffness Matrices (%s)"),
 						Ndim ? t_("'dimensionless'") : t_("dimensional")));
-	} else if (what == Hydro::MAT_KADD) {
-		label.SetText(F(t_("Additional Stiffness Matrices (%s)"),
-						Ndim ? t_("'dimensionless'") : t_("dimensional")));
 	} else if (what == Hydro::MAT_A) {
 		label.SetText(F(t_("Added Mass at infinite frequency (%s)"), 
 						Ndim ? t_("'dimensionless'") : t_("dimensional")));
@@ -203,8 +198,6 @@ void MainMatrixKA::SetLabels() {
 		label.SetText(t_("Mass/Inertia matrix (dimensional)"));
 	} else if (what == Hydro::MAT_DAMP_LIN) {
 		label.SetText(t_("Additional linear damping (dimensional)"));
-	} else if (what == Hydro::MAT_DAMP_QUAD) {
-		label.SetText(t_("Additional quadratic damping (dimensional)"));
 	} else
 		NEVER();
 }
@@ -214,7 +207,12 @@ void MainMatrixKA::Add(const Body &msh, int icase, bool buttonSave) {
 	
 	SetLabels();
 	
-	const MatrixXd &K = (what == Hydro::MAT_K ? msh.dt.C : (what == Hydro::MAT_M ? msh.dt.M : msh.dt.Cmoor));
+	MatrixXd K;
+	if (what == Hydro::MAT_K)
+		K = clone(msh.dt.C);
+	else if (what == Hydro::MAT_M)
+		K = clone(msh.dt.M);
+
 	data << clone(K);
 	
 	int idc = msh.dt.GetId();
@@ -309,12 +307,7 @@ void MainMatrixKA::Add(String name, int icase, String bodyName, int ib, const Hy
 		if (!hy.IsLoadedCmoor(ib))
 			data << EigenNull;
 		else
-			data << hy.Cmoor_mat(Ndim, ib);
-	} else if (what == Hydro::MAT_KADD) {
-		if (!hy.IsLoadedCadd(ib))
-			data << EigenNull;
-		else
-			data << hy.Cadd_mat(Ndim, ib);
+			data << hy.Cmoor_mat(Ndim, ib, ib);
 	} else if (what == Hydro::MAT_A) {
 		if (!hy.IsLoadedAinf())
 			data << EigenNull;
@@ -340,12 +333,7 @@ void MainMatrixKA::Add(String name, int icase, String bodyName, int ib, const Hy
 		if (!hy.IsLoadedDlin(ib))
 			data << EigenNull;
 		else
-			data << hy.Dlin_dim_mat(ib);
-	} else if (what == Hydro::MAT_DAMP_QUAD) {
-		if (!hy.IsLoadedDquad(ib))
-			data << EigenNull;
-		else
-			data << hy.Dquad_dim_mat(ib);
+			data << hy.Dlin_dim_mat(ib, ib);
 	} else
 		NEVER();
 
@@ -385,9 +373,9 @@ bool MainMatrixKA::Load(UArray<Body> &surfs, const UVector<int> &idxs, bool butt
 	
 	bool loaded = false;
 	for (int i = 0; i < idxs.size(); ++i) {
-		int isurf = idxs[i];
-		if (isurf >= 0)	
-			Add(surfs[isurf], i, buttonSave);
+		int ib = idxs[i];
+		if (ib >= 0)	
+			Add(surfs[ib], i, buttonSave);
 		if (data.size() > i && data[i].size() > 0 && IsNum(data[i](0))) 
 			loaded = true;
 	}

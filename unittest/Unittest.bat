@@ -1,5 +1,5 @@
 @title "Testing BEMRosetta for CLANGX64"
-call UnittestBEMRosetta.bat CLANGX64 -r
+call UnittestBEMRosetta.bat CLANGX64_size -r
 @IF %ERRORLEVEL% NEQ 0 PAUSE "Error testing and deploying BEMRosetta CLANGX64"
 @echo "Testing BEMRosetta for MSVS22x64"
 

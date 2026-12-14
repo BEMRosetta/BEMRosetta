@@ -62,11 +62,11 @@ void Main::Init(bool firstTime) {
 	bool openOptions = false;
 	errorJson = LoadSerializeJson(firstTime, openOptions);
 	if (!errorJson.IsEmpty()) {
-		String str = errorJson + "\n" + t_("Config. data is not loaded. Defaults values are set"); 
-		if (errorJson != t_("First time")) 
+		String str = errorJson + "\n" + t_("Config. data is not loaded. Defaults values are set");
+		if (errorJson != t_("First time"))
 			Exclamation(DeQtfLf(str + "\n" + t_("Please send the above file to the authors.\nCheck it beforehand in case protected data is included.")));
 		EM().Log(str);
-	} 
+	}
 
 	EM().Log("Configuration loaded");
 
@@ -133,7 +133,7 @@ void Main::Init(bool firstTime) {
 		tab.Add().Disable();
 	
 	mainOutput.Init();			EM().Log("Init Output");
-	tab.Add(mainOutput.SizePos(), t_("Output"));	
+	tab.Add(mainOutput.SizePos(), t_("Output"));
 	
 	menuOptions.Init(Bem());	EM().Log("Init Options");
 	menuOptions.Load();			EM().Log("Init Options.Load");
@@ -162,19 +162,19 @@ void Main::Init(bool firstTime) {
 	butWindow.Hide();
 
 	butWindow << [&] {
-		if (tab.IsAt(mainBody)) 
+		if (tab.IsAt(mainBody))
 			LaunchCommand(F("\"%s\" -gui mesh", GetExeFilePath()));
-		else if (tab.IsAt(mainBEM)) 
+		else if (tab.IsAt(mainBEM))
 			LaunchCommand(F("\"%s\" -gui bem", GetExeFilePath()));
-		else if (tab.IsAt(mainFAST)) 
+		else if (tab.IsAt(mainFAST))
 			LaunchCommand(F("\"%s\" -gui time", GetExeFilePath()));
 	};
 
 	tab.WhenSet = [=] {
 		LOGTAB(tab);
-		if (tab.IsAt(menuOptionsScroll)) 
+		if (tab.IsAt(menuOptionsScroll))
 			menuOptions.Load();
-		else if (tab.IsAt(mainSolver))			// mainNemohScroll)) 
+		else if (tab.IsAt(mainSolver))			// mainNemohScroll))
 			mainSolver.Load();
 		bool restart;
 		if (!isInInit && !tab.IsAt(menuOptionsScroll) && menuOptions.IsChanged(restart)) {
@@ -194,32 +194,32 @@ void Main::Init(bool firstTime) {
 		} else if (tab.IsAt(mainBEM)) {
 			butWindow.Show(true);
 			lastTabS = tab.GetItem(tab.Get()).GetText();
-		} else 	if (tab.IsAt(mainSolver)) {		//	mainNemohScroll)) {
+		} else if (tab.IsAt(mainSolver)) {		//	mainNemohScroll)) {
 			butWindow.Show(false);
 			lastTabS = tab.GetItem(tab.Get()).GetText();
-		} else 	if (tab.IsAt(mainMoor)) {
+		} else if (tab.IsAt(mainMoor)) {
 			butWindow.Show(false);
 			lastTabS = tab.GetItem(tab.Get()).GetText();
-		} else 	if (tab.IsAt(mainDecay)) {
+		} else if (tab.IsAt(mainDecay)) {
 			butWindow.Show(false);
 			lastTabS = tab.GetItem(tab.Get()).GetText();
 		} else if (tab.IsAt(mainFAST)) {
 			butWindow.Show(true);
 			lastTabS = tab.GetItem(tab.Get()).GetText();
-		} else 
+		} else
 			butWindow.Show(false);
 			
-		if (tab.IsAt(mainBody)) 
+		if (tab.IsAt(mainBody))
 			mainBody.mainTab.WhenSet();
-		else if (tab.IsAt(mainBEM)) 
+		else if (tab.IsAt(mainBEM))
 			mainBEM.mainTab.WhenSet();
-	};	
+	};
 	
 	if (firstTime) {
 		tab.Set(menuAbout);
 	} else if (openOptions)
 		tab.Set(menuOptionsScroll);
-	else 
+	else
 		SetLastTab();
 	
 	tab.WhenSet();
@@ -248,7 +248,7 @@ String Main::LoadSerializeJson(bool &firstTime, bool &openOptions) {
 		ret = F(t_("Impossible to create folder '%s' to store configuration file"), folder);
 	else {
 		String fileName = folder / "config.cf";
-		if (!FileExists(fileName)) 
+		if (!FileExists(fileName))
 			ret = t_("First time");
 		else {
 			String jsonText = LoadFile(fileName);
@@ -302,7 +302,7 @@ void Main::CloseMain(bool store) {
 		Bem().StoreSerializeJson();
 		StoreSerializeJson();
 	}
-	Thread::ShutdownThreads(); 
+	Thread::ShutdownThreads();
 	RejectBreak(IDOK);		// Empty EditStrings does not disturb
 	try {
 		TopWindow::Close();
@@ -326,16 +326,16 @@ void Main::Jsonize(JsonIO &json) {
 void MenuAbout::Init() {
 	CtrlLayout(*this);
 	
-	String qtf = GetTopic(F("topic://BEMRosetta/main/About$en-us")); 
+	String qtf = GetTopic(F("topic://BEMRosetta/main/About$en-us"));
 	qtf.Replace("SYSTEMINFO", DeQtf(GetSystemInfo()));
 	info.SetQTF(qtf);
 	info.WhenLink = [=](const String &link) {
 		if (link == "do:help_GUI") {
 			help.GoTo("topic://BEMRosetta/main/Help_GUI_en-us");
-			help.Open();	
+			help.Open();
 		} else if (link == "do:help_API") {
 			help.GoTo("topic://BEMRosetta/main/Help_API_en-us");
-			help.Open();	
+			help.Open();
 		} else {
 			if (PromptOKCancelOpt(t_("This will open your web browser to:") + F("&") + DeQtf(link), "open_external_url"))
 				LaunchWebBrowser(link);
@@ -349,7 +349,7 @@ Main &Ma(Main *m) {
 	if (m)
 		mp = m;
 	if (!mp)
-		throw Exc(t_("Main is not initialized"));	
+		throw Exc(t_("Main is not initialized"));
 	return *mp;
 }
 
@@ -391,7 +391,7 @@ ArrayCtrl &ArrayModel_Init(ArrayCtrl &array, bool option, const UVector<int> &w)
 		array.AddColumn("", 10);
 	else
 		array.AddColumn("", 0);
-	array.AddColumn("", (*pww)[0]);	
+	array.AddColumn("", (*pww)[0]);
 	array.AddColumn("", (*pww)[1]);
 	array.AddColumn("", (*pww)[2]);
 	array.HeaderTab(1).SetMargin(-2);
@@ -413,8 +413,8 @@ void ArrayModel_Add(ArrayCtrl &array, String codeStr, String title, String fileN
 }
 
 void ArrayModel_Add(ArrayCtrl &array, String codeStr, String title, String fileName, int id) {
- 	array.Add(id, GetColorId(id), Null, codeStr, title, fileName);
- 	array.SetCursor(array.GetCount());
+	array.Add(id, GetColorId(id), Null, codeStr, title, fileName);
+	array.SetCursor(array.GetCount());
 }
 
 void ArrayModel_Change(ArrayCtrl &array, int id, String codeStr, String title, String fileName) {
@@ -476,27 +476,27 @@ int ArrayModel_IndexHydro(const ArrayCtrl &array, int row) {
 	return Bem().GetHydroIndex(id);
 }
 
-UVector<int> ArrayModel_IndexsHydro(const ArrayCtrl &array) {		
+UVector<int> ArrayModel_IndexsHydro(const ArrayCtrl &array) {
 	UVector<int> ids;
 	for (int row = 0; row < array.GetCount(); ++row) {
-		int id = ArrayModel_IndexHydro(array, row);		
+		int id = ArrayModel_IndexHydro(array, row);
 		if (id >= 0)
 			ids << id;
 	}
 	return ids;
 }
 
-UVector<int> ArrayModel_IndexsBody(const ArrayCtrl &array) {		
+UVector<int> ArrayModel_IndexsBody(const ArrayCtrl &array) {
 	UVector<int> ids;
 	for (int row = 0; row < array.GetCount(); ++row) {
-		int id = ArrayModel_IndexBody(array, row);		
+		int id = ArrayModel_IndexBody(array, row);
 		if (id >= 0)
 			ids << id;
 	}
 	return ids;
 }
 
-void ArrayModel_IdsHydroDel(ArrayCtrl &array, const UVector<int> &idxs) {		
+void ArrayModel_IdsHydroDel(ArrayCtrl &array, const UVector<int> &idxs) {
 	for (int row = array.GetCount() - 1; row >= 0 ; --row) {
 		int idxrow = ArrayModel_IndexHydro(array, row);
 		for (auto idx : idxs) {
@@ -532,15 +532,15 @@ const Color& ArrayModel_GetColor(const ArrayCtrl &array, int row) {
 }
 
 String ArrayModel_GetTitle(ArrayCtrl &array, int row) {
-	if (row < 0) 
+	if (row < 0)
 		row = array.GetCursor();
 	if (row < 0)
 		return String();
- 	return array.Get(row, 4);
+	return array.Get(row, 4);
 }
 
 String ArrayModel_GetFileName(ArrayCtrl &array, int row) {
-	if (row < 0) 
+	if (row < 0)
 		row = array.GetCursor();
 	if (row < 0)
 		return String();
@@ -564,7 +564,7 @@ GUI_APP_MAIN {
 		} catch(const char *cad) {
 			errorStr = cad;
 		} catch(const std::string &e) {
-			errorStr = e.c_str();	
+			errorStr = e.c_str();
 		} catch (const std::exception &e) {
 			errorStr = e.what();
 		} catch(...) {
@@ -585,27 +585,27 @@ GUI_APP_MAIN {
 		return;
 	} catch (...) {
 		Exclamation(t_("Unknown error"));
-		return;	
+		return;
 	}
 	bool firstTime = !errorJson.IsEmpty();
 	if (firstTime) {
-		String str = errorJson + "\n" + t_("BEM config. data is not loaded. Defaults values are set"); 
-		if (errorJson != t_("First time")) 
+		String str = errorJson + "\n" + t_("BEM config. data is not loaded. Defaults values are set");
+		if (errorJson != t_("First time"))
 			Exclamation(DeQtfLf(str + "\n" + t_("Please send the above file to the authors.\nCheck it beforehand in case protected data is included.")));
 		EM().Log(str);
 	}
 	
 	EM().Log("BEM configuration loaded");
 
-	if (!Bem().ClearTempFiles()) 
+	if (!Bem().ClearTempFiles())
 		Cout() << "\n" << t_("BEM temporary files folder cannot be created");
 	
 	Font fnt = GetStdFont();
 	int height = int(fnt.GetHeight()*(Bem().guiScale/100.));
 	fnt.Height(height);
-	SetStdFont(fnt); 
+	SetStdFont(fnt);
 	
-	#if defined(PLATFORM_WIN32) 
+	#if defined(PLATFORM_WIN32)
 	Hdf5File::Init();				// To avoid problems between HDF5 and CrashHandler with MSVC, HDF5 has to be started at the beginning
 	GetCrashHandler().Enable();
 	#ifndef flagDEBUG
@@ -641,7 +641,7 @@ GUI_APP_MAIN {
 	} catch(const char *cad) {
 		errorStr = cad;
 	} catch(const std::string &e) {
-		errorStr = e.c_str();	
+		errorStr = e.c_str();
 	} catch (const std::exception &e) {
 		errorStr = e.what();
 	} catch(...) {

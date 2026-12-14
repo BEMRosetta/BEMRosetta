@@ -64,7 +64,7 @@ String HAMSBody::LoadPnl(UArray<Body> &_mesh, String fileName, bool &y0z, bool &
 			} else {
 				f.Load(line);
 				ids << f.GetInt(0);
-				Point3D &node = msh.dt.mesh.nodes.Add();
+				Value3D &node = msh.dt.mesh.nodes.Add();
 				node.x = f.GetDouble(1);
 				node.y = f.GetDouble(2);
 				node.z = f.GetDouble(3);
@@ -145,7 +145,7 @@ void HAMSBody::SavePnl(String fileName, const Surface &surf, bool y0z, bool x0z)
 	
 	
 	const UVector<Panel> &panels = surf.panels;
-	const UVector<Point3D> &nodes = surf.nodes;
+	const UVector<Value3D> &nodes = surf.nodes;
 	
 	if (type == 'y')
 		out << "    --------------Waterplane Mesh File---------------";
@@ -157,7 +157,7 @@ void HAMSBody::SavePnl(String fileName, const Surface &surf, bool y0z, bool x0z)
 																	y0z ? 1 : 0, x0z ? 1 : 0);
 	out << "    # Start Definition of Node Coordinates     ! node_number   x   y   z\n";
 	for (int in = 0; in < nodes.size(); ++in) {
-		const Point3D &p = nodes[in]; 
+		const Value3D &p = nodes[in]; 
 		out << F("%5d         % .6f         % .6f          % .6f\n", in+1, p.x, p.y, p.z);
 	}
 	out << "    # End Definition of Node Coordinates\n \n";

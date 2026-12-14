@@ -77,14 +77,6 @@ Sets the mesh mass&&]
 [A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Mesh.Inertia.]Set(const double `*data`, const int dim`[2`])&]
 [A3;l300; 
 Sets the inertia matrix&&]
-[A3*;l150; [A1*@(150.150.150) .Mesh.]LinearDamping&]
-[A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Mesh.LinearDamping.]Set(const double `*data`, const int dim`[2`])&]
-[A3;l300; 
-Sets the linear damping matrix&&]
-[A3*;l150; [A1*@(150.150.150) .Mesh.]MooringStiffness&]
-[A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Mesh.MooringStiffness.]Set(const double `*data`, const int dim`[2`])&]
-[A3;l300; 
-Sets the mooring stiffness matrix&&]
 [A3*;l150;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Mesh.]Reset()&]
 [A3;l150; 
 Reset the position of the mess to the initial condition&&]
@@ -143,6 +135,10 @@ Returns the number of panels of the mesh&&]
 [A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Mesh.VolumeEnvelope.]Get(double `*minx`, double `*maxx`, double `*miny`, double `*maxy`, double `*minz`, double `*maxz)&]
 [A3;l300; 
 Returns the envelope around the mesh&&]
+[A3*;l150; [A1*@(150.150.150) .Mesh.]PanelSize&]
+[A3*;l300;  [A2*@(150.150.255) double] [A1@(150.150.150) .Mesh.PanelSize.]Get()&]
+[A3;l300; 
+Gets the average length of the panels side&&]
 [A3*;l150; [A1*@(150.150.150) .Mesh.]Name&]
 [A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Mesh.Name.]Set(const char `*name)&]
 [A3;l300; 
@@ -150,6 +146,9 @@ Sets the name of the body&&]
 [A3*;l300;  [A2*@(150.150.255) const char *] [A1@(150.150.150) .Mesh.Name.]Get()&]
 [A3;l300; 
 Returns the name of the body&&]
+[A3*;l150;  [A2*@(150.150.255) int] [A1@(150.150.150) .Mesh.]Rectangle(double fromx`, double fromy`, double fromz`, double width`, double height`, double size)&]
+[A3;l150; 
+Generates an horizontal rectangular mesh from fromx, fromy, fromz, of width and height, and with panel size&&]
 [A3*;l0; [A1*@(150.150.150) .]Bem&]
 [A3*;l150;  [A2*@(150.150.255) void] [A1@(150.150.150) .Bem.]Clear()&]
 [A3;l150; 
@@ -281,6 +280,30 @@ Loads a lid from a loaded mesh&&]
 [A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Bem.ControlSurface.]Load(int idBody`, int idMesh)&]
 [A3;l300; 
 Loads a control surface from a loaded mesh&&]
+[A3*;l150; [A1*@(150.150.150) .Bem.]StandingLid&]
+[A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Bem.StandingLid.]Load(int idMesh`, double epsilon`, double gap)&]
+[A3;l300; 
+Loads the standing waves damping lid from a loaded mesh idMesh, with a damping coefficient epsilon, and a gap between devices (for AQWA, unused for the rest)&&]
+[A3*;l300; [A1*@(150.150.150) .Bem.StandingLid.]epsilon&]
+[A3*;l450;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Bem.StandingLid.epsilon.]Set(double epsilon)&]
+[A3;l450; 
+Sets the standing waves damping lid damping coefficient epsilon&&]
+[A3*;l150; [A1*@(150.150.150) .Bem.]MooringStiffness&]
+[A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Bem.MooringStiffness.]Set(const double `*data`, const int dim`[2`])&]
+[A3;l300; 
+Sets with data the generalised mooring stiffness matrix of dimensions dim&&]
+[A3*;l150; [A1*@(150.150.150) .Bem.]MooringStiffnessBody&]
+[A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Bem.MooringStiffnessBody.]Set(int ib`, const double `*data`, const int dim`[2`])&]
+[A3;l300; 
+Sets with data the mooring stiffness matrix of dimensions dim, for body ib&&]
+[A3*;l150; [A1*@(150.150.150) .Bem.]LinearDamping&]
+[A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Bem.LinearDamping.]Set(const double `*data`, const int dim`[2`])&]
+[A3;l300; 
+Sets with data the generalised linear damping matrix of dimensions dim&&]
+[A3*;l150; [A1*@(150.150.150) .Bem.]LinearDampingBody&]
+[A3*;l300;  [A2*@(150.150.255) bool] [A1@(150.150.150) .Bem.LinearDampingBody.]Set(int ib`, const double `*data`, const int dim`[2`])&]
+[A3;l300; 
+Sets with data the linear damping matrix of dimensions dim, for body ib&&]
 [A3*;l0; [A1*@(150.150.150) .]FAST&]
 [A3*;l150;  [A2*@(150.150.255) bool] [A1@(150.150.150) .FAST.]Load(const char `*filename)&]
 [A3;l150; 

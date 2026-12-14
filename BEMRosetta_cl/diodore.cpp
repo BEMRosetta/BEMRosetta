@@ -127,9 +127,7 @@ void Diodore::Load_HDB() {
 			//dt.M.SetCount(dt.Nb);
 			for (int iib = 0; iib < dt.Nb; ++iib) 
 				dt.msh[iib].dt.M.setConstant(6, 6, 0);
-		    //dt.Cmoor.SetCount(dt.Nb);
-			for (int iib = 0; iib < dt.Nb; ++iib) 
-				dt.msh[iib].dt.Cmoor.setConstant(6, 6, 0);
+		    dt.Cmoor.setZero(6*dt.Nb, 6*dt.Nb);
 		    Initialize_AB(dt.A);
 			Initialize_AB(dt.B);
 			//dt.Dlin = Eigen::MatrixXd::Zero(6*dt.Nb, 6*dt.Nb);
@@ -167,7 +165,7 @@ void Diodore::Load_HDB() {
 			for (int r = 0; r < 6; ++r) {
 				f.GetLine_discard_empty();
 				for (int c = 0; c < 6; ++c) 
-					dt.msh[ib].dt.Cmoor(r, c) = f.GetDouble(c);
+					dt.Cmoor(6*ib + r, 6*ib + c) = f.GetDouble(c);
 			}
 		} else if (f.GetText(0) == "[EXCITATION_FORCES_AND_MOMENTS]") {
 			Initialize_Forces(dt.ex);
@@ -330,7 +328,7 @@ void Hydro::SaveDiodoreHDB(String file) const {
 		out << "[Stiffness_matrix_of_the_mooring_system]\n";		
 		for (int r = 0; r < 6; ++r) {
 			for (int c = 0; c < 6; ++c) {
-				double d = IsLoadedCmoor() ? Cmoor_dim(ib, r, c) : 0;
+				double d = IsLoadedCmoor() ? Cmoor_dim(6*ib + r, 6*ib + c) : 0;
 				out << F("% .7E ", d);
 			}
 			out << "\n";

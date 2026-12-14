@@ -6,7 +6,7 @@
 BEM &Bem() 		{static BEM bem;		return bem;}
 
 #ifdef PLATFORM_WIN32
-#include "orca.h"
+#include "orcadll.h"
 
 
 Function<bool(String)> Orca::WhenPrint = [](String str)->bool {
@@ -105,8 +105,14 @@ bool _BMR_Mesh_Report() noexcept {
 }
 
 void _BMR_Mesh_Clear() noexcept {
-	Bem().surfs.Clear();
-	BMR().meshid = -1;
+	try {
+		Bem().surfs.Clear();
+		BMR().meshid = -1;
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return;
+	}
+	BMR().errorStr.Clear();
 }
 
 bool _BMR_Mesh_Id_Set(int id) noexcept {
@@ -181,7 +187,7 @@ bool _BMR_Mesh_Translate(double x, double y, double z) noexcept {
 			throw Exc(t_("No mesh is loaded"));
 		Body &msh = Bem().surfs[BMR().meshid];
 		msh.dt.mesh.Translate(x, y, z);
-		msh.dt.spline.Translate(Point3D(x, y, z));
+		msh.dt.spline.Translate(Value3D(x, y, z));
 		msh.dt.cg.Translate(x, y, z);
 		msh.AfterLoad(Bem().rho, Bem().g, false, false);	
 	} catch(Exc err) {
@@ -198,7 +204,7 @@ bool _BMR_Mesh_Rotate(double ax, double ay, double az, double cx, double cy, dou
 			throw Exc(t_("No mesh is loaded"));
 		Body &msh = Bem().surfs[BMR().meshid];
 		msh.dt.mesh.Rotate(ToRad(ax), ToRad(ay), ToRad(az), cx, cy, cz);	
-		msh.dt.spline.Rotate(Point3D(ToRad(ax), ToRad(ay), ToRad(az)), Point3D(cx, cy, cz));
+		msh.dt.spline.Rotate(Value3D(ToRad(ax), ToRad(ay), ToRad(az)), Value3D(cx, cy, cz));
 		msh.dt.cg.Rotate(ToRad(ax), ToRad(ay), ToRad(az), cx, cy, cz);
 		msh.AfterLoad(Bem().rho, Bem().g, false, false);	
 	} catch(Exc err) {
@@ -214,7 +220,7 @@ bool _BMR_Mesh_Cg_Set(double x, double y, double z) noexcept {
 		if (Bem().surfs.IsEmpty()) 
 			throw Exc(t_("No mesh is loaded"));
 		Body &msh = Bem().surfs[BMR().meshid];
-		msh.dt.cg = Point3D(x, y, z);
+		msh.dt.cg = Value3D(x, y, z);
 		msh.AfterLoad(Bem().rho, Bem().g, true, false);
 	} catch(Exc err) {
 		BMR().errorStr = err;
@@ -245,7 +251,7 @@ bool _BMR_Mesh_C0_Set(double x, double y, double z) noexcept {
 		if (Bem().surfs.IsEmpty()) 
 			throw Exc(t_("No mesh is loaded"));
 		Body &msh = Bem().surfs[BMR().meshid];
-		msh.dt.c0 = Point3D(x, y, z);
+		msh.dt.c0 = Value3D(x, y, z);
 		msh.AfterLoad(Bem().rho, Bem().g, true, false);
 	} catch(Exc err) {
 		BMR().errorStr = err;
@@ -297,48 +303,6 @@ bool _BMR_Mesh_Inertia_Set(const double *data, const int dim[2]) noexcept {
 		for (int r = 0; r < 6; ++r)
 			for (int c = 0; c < 6; ++c)
 				msh.dt.M(r, c) = data[r*6 + c];
-			
-		msh.AfterLoad(Bem().rho, Bem().g, true, false);
-	} catch(Exc err) {
-		BMR().errorStr = err;
-		return false;
-	}
-	BMR().errorStr.Clear();
-	return true;
-}
-
-bool _BMR_Mesh_LinearDamping_Set(const double *data, const int dim[2]) noexcept {
-	try {
-		if (Bem().surfs.IsEmpty()) 
-			throw Exc(t_("No mesh is loaded"));
-		Body &msh = Bem().surfs[BMR().meshid];
-		if (dim[0] != 6 || dim[1] != 6)
-			throw Exc(F(t_("Matrix dimensions (%d,%d) are not correct"), dim[0], dim[1]));
-		msh.dt.Dlin.resize(6, 6);
-		for (int r = 0; r < 6; ++r)
-			for (int c = 0; c < 6; ++c)
-				msh.dt.Dlin(r, c) = data[r*6 + c];
-			
-		msh.AfterLoad(Bem().rho, Bem().g, true, false);
-	} catch(Exc err) {
-		BMR().errorStr = err;
-		return false;
-	}
-	BMR().errorStr.Clear();
-	return true;
-}
-
-bool _BMR_Mesh_MooringStiffness_Set(const double *data, const int dim[2]) noexcept {
-	try {
-		if (Bem().surfs.IsEmpty()) 
-			throw Exc(t_("No mesh is loaded"));
-		Body &msh = Bem().surfs[BMR().meshid];
-		if (dim[0] != 6 || dim[1] != 6)
-			throw Exc(F(t_("Matrix dimensions (%d,%d) are not correct"), dim[0], dim[1]));
-		msh.dt.Cmoor.resize(6, 6);
-		for (int r = 0; r < 6; ++r)
-			for (int c = 0; c < 6; ++c)
-				msh.dt.Cmoor(r, c) = data[r*6 + c];
 			
 		msh.AfterLoad(Bem().rho, Bem().g, true, false);
 	} catch(Exc err) {
@@ -411,7 +375,7 @@ int _BMR_Mesh_FillWaterplane(double ratio, int quads) noexcept {
 		if (Bem().surfs.IsEmpty()) 
 			throw Exc(t_("No mesh is loaded"));
 		if (ratio < 0 || ratio > 100)
-			throw Exc(F(t_("Wrong mesh ratio %s"), ratio));
+			throw Exc(F(t_("Wrong mesh ratio %f"), ratio));
 		Bem().AddWaterSurface(BMR().meshid, 'f', ratio, quads);
 		BMR().meshid = Bem().surfs.size() - 1;
 	} catch(Exc err) {
@@ -427,7 +391,7 @@ int _BMR_Mesh_GetControlSurface(double distance, double ratio, int quads, int bo
 		if (Bem().surfs.IsEmpty()) 
 			throw Exc(t_("No mesh is loaded"));
 		if (ratio < 0 || ratio > 100)
-			throw Exc(F(t_("Wrong mesh ratio %s"), ratio));
+			throw Exc(F(t_("Wrong mesh ratio %f"), ratio));
 		if (!bottom && !top)
 			throw Exc(t_("Some surface has to be indicated, bottom/side or top"));
 		UVector<int> ids;
@@ -447,7 +411,7 @@ int _BMR_Mesh_GetControlSurfaceIds(const double *mids, int dim, double distance,
 		if (Bem().surfs.IsEmpty()) 
 			throw Exc(t_("No mesh is loaded"));
 		if (ratio < 0 || ratio > 100)
-			throw Exc(F(t_("Wrong mesh ratio %s"), ratio));
+			throw Exc(F(t_("Wrong mesh ratio %f"), ratio));
 		if (!bottom && !top)
 			throw Exc(t_("Some surface has to be indicated, bottom/side or top"));
 		if (dim < 0 || dim > 100)
@@ -457,6 +421,25 @@ int _BMR_Mesh_GetControlSurfaceIds(const double *mids, int dim, double distance,
 			ids << mids[i];
 		Bem().GetCS(ids, distance, ratio, quads, bottom, top);
 		BMR().meshid = Bem().surfs.size() - dim;
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return NullInt;
+	}
+	BMR().errorStr.Clear();
+	return BMR().meshid;
+}
+
+int _BMR_Mesh_Rectangle(double fromx, double fromy, double fromz, double width, double height, double size) noexcept {
+	try {
+		if (size < 0 || size > 1000)
+			throw Exc(F(t_("Wrong mesh side size %f"), size));
+		if (width < 0)
+			throw Exc(F(t_("Wrong width %f"), width));
+		if (height < 0)
+			throw Exc(F(t_("Wrong height %f"), height));
+		
+		Bem().AddFlatRectangle(fromx, fromy, fromz, size, width, height);
+		BMR().meshid = Bem().surfs.size() - 1;
 	} catch(Exc err) {
 		BMR().errorStr = err;
 		return NullInt;
@@ -526,7 +509,7 @@ bool _BMR_Mesh_Centre_Volume_Get(double *x, double *y, double *z) noexcept {
 		if (Bem().surfs.IsEmpty()) 
 			throw Exc(t_("No mesh is loaded"));
 		Body &msh = Bem().surfs[BMR().meshid];
-		Point3D cg = msh.dt.mesh.GetCentreOfBuoyancy();
+		Value3D cg = msh.dt.mesh.GetCentreOfBuoyancy();
 		*x = cg.x;
 		*y = cg.y;
 		*z = cg.z;
@@ -543,7 +526,7 @@ bool _BMR_Mesh_Centre_Surface_Get(double *x, double *y, double *z) noexcept {
 		if (Bem().surfs.IsEmpty()) 
 			throw Exc(t_("No mesh is loaded"));
 		Body &msh = Bem().surfs[BMR().meshid];
-		Point3D cg = msh.dt.mesh.GetCentreOfGravity_Surface();
+		Value3D cg = msh.dt.mesh.GetCentreOfGravity_Surface();
 		*x = cg.x;
 		*y = cg.y;
 		*z = cg.z;
@@ -587,6 +570,21 @@ int _BMR_Mesh_NumPanels_Get() noexcept {
 	}
 }
 
+double _BMR_Mesh_PanelSize_Get() noexcept {
+	try {
+		if (Bem().surfs.IsEmpty()) 
+			throw Exc(t_("No mesh is loaded"));
+		Body &msh = Bem().surfs[BMR().meshid];
+		
+		BMR().errorStr.Clear();
+		msh.dt.mesh.GetArea();
+		return msh.dt.mesh.avgFacetSideLen;
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return NullInt;
+	}
+}
+
 bool _BMR_Mesh_VolumeEnvelope_Get(double *minx, double *maxx, double *miny, double *maxy, double *minz, double *maxz) noexcept {
 	try {
 		if (Bem().surfs.IsEmpty()) 
@@ -608,8 +606,14 @@ bool _BMR_Mesh_VolumeEnvelope_Get(double *minx, double *maxx, double *miny, doub
 }
 
 void _BMR_Bem_Clear() noexcept {
-	Bem().hydros.Clear();
-	BMR().bemid = -1;
+	try {
+		Bem().hydros.Clear();
+		BMR().bemid = -1;
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return;
+	}
+	BMR().errorStr.Clear();
 }
 
 int _BMR_Bem_New() noexcept {
@@ -1061,6 +1065,156 @@ bool _BMR_Bem_ControlSurface_Load(int idBody, int idMesh) noexcept {
 	return true;
 }
 
+bool _BMR_Bem_StandingLid_Load(int idMesh, double epsilon, double gap) noexcept {
+	try {
+		if (BMR().bemid < 0 || Bem().hydros.size() <= BMR().bemid) 
+			throw Exc(F(t_("Wrong %d BEM case"), BMR().bemid));
+		
+		if (Bem().surfs.size() < idMesh) 
+			throw Exc(F(t_("Id %d is not loaded"), idMesh));
+		
+		Hydro &hy = Bem().hydros[BMR().bemid];
+		hy.dt.standinglid = clone(Bem().surfs[idMesh]);
+		
+		if (epsilon < 0 || epsilon > 100)
+			throw Exc(F(t_("Wrong damping coefficient epsilon %f"), epsilon));
+		hy.dt.epsilon = epsilon;
+		
+		if (gap < 0)
+			gap = Null;
+		if (gap > 1000)
+			throw Exc(F(t_("Wrong damping coefficient gap %f"), gap));
+		hy.dt.gap = gap;
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return false;
+	}
+	BMR().errorStr.Clear();
+	return true;
+}
+	
+	
+bool _BMR_Bem_StandingLid_epsilon_Set(double epsilon) noexcept {
+	try {
+		if (BMR().bemid < 0 || Bem().hydros.size() <= BMR().bemid) 
+			throw Exc(F(t_("Wrong %d BEM case"), BMR().bemid));
+		
+		Hydro &hy = Bem().hydros[BMR().bemid];
+		hy.dt.epsilon = epsilon;
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return false;
+	}
+	BMR().errorStr.Clear();
+	return true;
+}
+
+bool _BMR_Bem_MooringStiffness_Set(const double *data, const int dim[2]) noexcept {
+	try {
+		if (BMR().bemid < 0 || Bem().hydros.size() <= BMR().bemid) 
+			throw Exc(F(t_("Wrong %d BEM case"), BMR().bemid));
+		
+		Hydro &hy = Bem().hydros[BMR().bemid];
+	
+		if (dim[0] != dim[1] || dim[0]%6 > 0 || dim[0]/6 != hy.dt.Nb)
+			throw Exc(F(t_("Matrix dimensions (%d,%d) are not correct"), dim[0], dim[1]));
+		
+		hy.dt.Cmoor.resize(dim[0], dim[1]);
+		for (int r = 0; r < dim[0]; ++r)
+			for (int c = 0; c < dim[1]; ++c)
+				hy.dt.Cmoor(r, c) = data[r*dim[0] + c];
+			
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return false;
+	}
+	BMR().errorStr.Clear();
+	return true;
+}
+
+bool _BMR_Bem_MooringStiffnessBody_Set(int ib, const double *data, const int dim[2]) noexcept {
+	try {
+		if (BMR().bemid < 0 || Bem().hydros.size() <= BMR().bemid) 
+			throw Exc(F(t_("Wrong %d BEM case"), BMR().bemid));
+		
+		Hydro &hy = Bem().hydros[BMR().bemid];
+	
+		if (dim[0] != dim[1] || dim[0] != 6)
+			throw Exc(F(t_("Matrix dimensions (%d,%d) are not correct"), dim[0], dim[1]));
+		
+		if (ib < 0 || ib >= hy.dt.Nb)
+			throw Exc(F(t_("Wrong body id %d"), ib));
+		
+		MatrixXd Cmoor(dim[0], dim[1]);
+		for (int r = 0; r < dim[0]; ++r)
+			for (int c = 0; c < dim[1]; ++c)
+				Cmoor(r, c) = data[r*dim[0] + c];
+			
+		if (hy.dt.Cmoor.size() < sqr(6*hy.dt.Nb))
+			hy.dt.Cmoor.conservativeResizeLike(MatrixXd::Zero(6*hy.dt.Nb, 6*hy.dt.Nb));
+		hy.Cmoor_mat_Set(false, ib, ib, Cmoor);
+		
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return false;
+	}
+	BMR().errorStr.Clear();
+	return true;
+}
+
+bool _BMR_Bem_LinearDamping_Set(const double *data, const int dim[2]) noexcept {
+	try {
+		if (BMR().bemid < 0 || Bem().hydros.size() <= BMR().bemid) 
+			throw Exc(F(t_("Wrong %d BEM case"), BMR().bemid));
+		
+		Hydro &hy = Bem().hydros[BMR().bemid];
+	
+		if (dim[0] != dim[1] || dim[0]%6 > 0 || dim[0]/6 != hy.dt.Nb)
+			throw Exc(F(t_("Matrix dimensions (%d,%d) are not correct"), dim[0], dim[1]));
+		
+		hy.dt.Dlin.resize(dim[0], dim[1]);
+		for (int r = 0; r < dim[0]; ++r)
+			for (int c = 0; c < dim[1]; ++c)
+				hy.dt.Dlin(r, c) = data[r*dim[0] + c];
+			
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return false;
+	}
+	BMR().errorStr.Clear();
+	return true;
+}
+
+bool _BMR_Bem_LinearDampingBody_Set(int ib, const double *data, const int dim[2]) noexcept {
+	try {
+		if (BMR().bemid < 0 || Bem().hydros.size() <= BMR().bemid) 
+			throw Exc(F(t_("Wrong %d BEM case"), BMR().bemid));
+		
+		Hydro &hy = Bem().hydros[BMR().bemid];
+	
+		if (dim[0] != dim[1] || dim[0] != 6)
+			throw Exc(F(t_("Matrix dimensions (%d,%d) are not correct"), dim[0], dim[1]));
+		
+		if (ib < 0 || ib >= hy.dt.Nb)
+			throw Exc(F(t_("Wrong body id %d"), ib));
+		
+		MatrixXd Dlin(dim[0], dim[1]);
+		for (int r = 0; r < dim[0]; ++r)
+			for (int c = 0; c < dim[1]; ++c)
+				Dlin(r, c) = data[r*dim[0] + c];
+			
+		if (hy.dt.Dlin.size() < sqr(6*hy.dt.Nb))
+			hy.dt.Dlin.conservativeResizeLike(MatrixXd::Zero(6*hy.dt.Nb, 6*hy.dt.Nb));
+		hy.dt.Dlin.block<6, 6>(6*ib, 6*ib) = Dlin;
+		
+	} catch(Exc err) {
+		BMR().errorStr = err;
+		return false;
+	}
+	BMR().errorStr.Clear();
+	return true;
+}
+
 bool _BMR_Bem_SaveCase(const char *folder, const char *solver, bool x0z, bool y0z, 
 		bool irregular, bool autoIrregular, const char *qtfType, bool autoQTF, 
 		bool bin, int numCases, int numThreads, bool withPotentials, bool withMesh) noexcept {
@@ -1123,7 +1277,7 @@ bool _BMR_Bem_SaveCase(const char *folder, const char *solver, bool x0z, bool y0
 			BEM::Print(F(t_("\nProblems found in data: %s"), str));
 		}		
 		UVector<bool> listDOF(6, true);
-		UVector<Point3D> dummy;
+		UVector<Value3D> dummy;
 		hy.SaveCase(folder, static_cast<Hydro::BEM_FMT>(icase), x0z, y0z, 
 				irregular, autoIrregular, iqtfType, autoQTF, 
 				bin, numCases, numThreads, withPotentials, withMesh, listDOF, dummy);

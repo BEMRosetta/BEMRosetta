@@ -39,7 +39,7 @@ String NemohBody::LoadDatFS(UArray<Body> &_mesh, String fileName, bool &x0z) {
 			if (isfirst && id != 1)
 				return t_("Format error in Nemoh .dat mesh file");	// To detect Nemoh format
 			
-			Point3D &node = msh.dt.mesh.nodes.Add();
+			Value3D &node = msh.dt.mesh.nodes.Add();
 			node.x = f.GetDouble(1);
 			node.y = f.GetDouble(2);
 			node.z = f.GetDouble(3); 
@@ -127,7 +127,7 @@ String NemohBody::LoadDat0(String fileName, bool &x0z) {
 			int id = f.GetInt(0);	
 			if (id == 0)
 				break;
-			Point3D &node = dt.mesh.nodes.Add();
+			Value3D &node = dt.mesh.nodes.Add();
 			node.x = f.GetDouble(1);
 			node.y = f.GetDouble(2);
 			node.z = f.GetDouble(3); 
@@ -177,11 +177,11 @@ void NemohBody::SaveDat0(String fileName, const Surface &surf, bool x0z, int &np
 	npanels = 0;
 	
 	const UVector<Panel> &panels = surf.panels;
-	const UVector<Point3D> &nodes = surf.nodes;
+	const UVector<Value3D> &nodes = surf.nodes;
 	
 	out << "    2   " << (x0z ? "1" : "0") << "\n";
 	for (int i = 0; i < nodes.size(); ++i) {
-		const Point3D &node = nodes[i];
+		const Value3D &node = nodes[i];
 		out << F("  %8d    % 014.7E   %0 14.7E   % 014.7E\n", i+1, 
 				RoundClosest(node.x, 1E-9), RoundClosest(node.y, 1E-9), RoundClosest(node.z, 1E-9));
 	}
@@ -201,7 +201,7 @@ void NemohBody::SaveDatFS(String fileName, Surface &surf, bool x0z) {
 		throw Exc(F(t_("Impossible to open '%s'\n"), fileName));	
 	
 	const UVector<Panel> &panels = surf.panels;
-	const UVector<Point3D> &nodes = surf.nodes;
+	const UVector<Value3D> &nodes = surf.nodes;
 	UVector<UVector<int>> b = surf.GetAllBoundaries();
 	if (b.IsEmpty())
 		throw Exc(t_("Impossible to get boundary"));
@@ -209,7 +209,7 @@ void NemohBody::SaveDatFS(String fileName, Surface &surf, bool x0z) {
 	
 	out << F("%s %d %d %d\n", x0z ? "1" : "0", nodes.size(), panels.size(), boundary.size()-1);
 	for (int i = 0; i < nodes.size(); ++i) {
-		const Point3D &node = nodes[i];
+		const Value3D &node = nodes[i];
 		out << F("%8d    %014.7E   %014.7E   %014.7E\n", i+1, 
 				RoundClosest(node.x, 1E-9), RoundClosest(node.y, 1E-9), RoundClosest(node.z, 1E-9));
 	}
@@ -232,13 +232,13 @@ void NemohBody::SavePreBody(String fileName, const Surface &surf) {
 		throw Exc(F(t_("Impossible to open '%s'\n"), fileName));	
 	
 	const UVector<Panel> &panels = surf.panels;
-	const UVector<Point3D> &nodes = surf.nodes;
+	const UVector<Value3D> &nodes = surf.nodes;
 	
 	out << nodes.size() << "\n";
 	out << panels.size() << "\n";
 	
 	for (int i = 0; i < nodes.size(); ++i) {
-		const Point3D &node = nodes[i];
+		const Value3D &node = nodes[i];
 		out << F("%014.7E   %014.7E   % 014.7E\n", node.x, node.y, node.z);
 	}
 	

@@ -563,7 +563,7 @@ void Hydro::LoadCase(String fileName, Function <bool(String, int)> Status) {
 void Hydro::SaveCase(String folder, BEM_FMT solver, bool x0z, bool y0z,
 			bool irregular, bool autoIrregular, int qtfType, bool autoQTF,
 			bool bin, int numCases, int numThreads, 
-			bool withPotentials, bool withMesh, const UVector<bool> &listDOF, UVector<Point3D> &listPoints) {
+			bool withPotentials, bool withMesh, const UVector<bool> &listDOF, UVector<Value3D> &listPoints) {
 	if (autoIrregular && !irregular)
 		throw Exc(t_("The option to get automatic lid generation for irregular frequencies removal has to be activated only if the irregular frequencies removal option is activated"));
 	
@@ -611,7 +611,7 @@ void Hydro::SaveCase(String folder, BEM_FMT solver, bool x0z, bool y0z,
 		if (solver == Hydro::CAPYTAINE || solver == Hydro::NEMOH || solver == Hydro::NEMOHv115 || solver == Hydro::NEMOHv3 || solver == Hydro::SEAFEM_NEMOH)
 			static_cast<const Nemoh &>(*this).SaveCase(folder, bin, numCases, solver, numThreads,x0z, listDOF, irregular, autoIrregular, qtfType);
 		else if (solver == Hydro::CAPYTAINE_PY)
-			static_cast<const Nemoh &>(*this).SaveCase_Capy(folder, numThreads, withPotentials, withMesh, x0z, y0z, irregular, autoIrregular);
+			static_cast<const Nemoh &>(*this).SaveCase_Capy(folder, numThreads, withPotentials, withMesh, x0z, y0z, irregular, autoIrregular, qtfType);
 		else if (solver == Hydro::HAMS)
 			static_cast<const Hams &>(*this).SaveCase(folder, bin, numCases, numThreads, x0z, y0z, listPoints, false, irregular, autoIrregular);
 		else if (solver == Hydro::HAMS_MREL)
@@ -661,14 +661,14 @@ void Hydro::BeforeSaveCase(String folderBase, int numCases, bool deleteFolder) c
 
 
 struct GridFreeSurface {
-    Point3D topLeft;
-    Point3D bottomRight;
+    Value3D topLeft;
+    Value3D bottomRight;
     int cols;
     int rows;
 };
 
 // Utility: check if a point exists with tolerance
-static bool FindWithTolerance(const UVector<Point3D>& idx, const Point3D& p, double tol) {
+static bool FindWithTolerance(const UVector<Value3D>& idx, const Value3D& p, double tol) {
     for (int i = 0; i < idx.GetCount(); i++) {
         if (abs(idx[i].x - p.x) <= tol && abs(idx[i].y - p.y) <= tol)
             return true;
@@ -677,13 +677,13 @@ static bool FindWithTolerance(const UVector<Point3D>& idx, const Point3D& p, dou
 }
 	
 // Detect grid structures with tolerance in spacing
-GridFreeSurface DetectGrids(UVector<Point3D>& pts) {
+GridFreeSurface DetectGrids(UVector<Value3D>& pts) {
     GridFreeSurface best;
-    UVector<Point3D> bestpts;
+    UVector<Value3D> bestpts;
     int bestCount = 0;
 
     // Sort input for easier grouping
-    Sort(pts, [](const Point3D& a, const Point3D& b) {
+    Sort(pts, [](const Value3D& a, const Value3D& b) {
         if (a.y != b.y) 
         	return a.y < b.y;
         return a.x < b.x;
@@ -712,23 +712,23 @@ GridFreeSurface DetectGrids(UVector<Point3D>& pts) {
                     g.topLeft = pts[i];
                     g.cols = 0;
                     g.rows = 0;
-					UVector<Point3D> pointsin;
+					UVector<Value3D> pointsin;
 					
                     int col = 0;
-                    while (FindWithTolerance(pts, Point3D(g.topLeft.x + col*dx, g.topLeft.y, 0), EPS_LEN)) 
+                    while (FindWithTolerance(pts, Value3D(g.topLeft.x + col*dx, g.topLeft.y, 0), EPS_LEN)) 
                     	col++;
                     int row = 0;
-                    while (FindWithTolerance(pts, Point3D(g.topLeft.x, g.topLeft.y + row*dy, 0), EPS_LEN)) 
+                    while (FindWithTolerance(pts, Value3D(g.topLeft.x, g.topLeft.y + row*dy, 0), EPS_LEN)) 
                     	row++;
 
                     g.cols = col;
                     g.rows = row;
-                    g.bottomRight = Point3D(g.topLeft.x + (col-1)*dx, g.topLeft.y + (row-1)*dy, 0);
+                    g.bottomRight = Value3D(g.topLeft.x + (col-1)*dx, g.topLeft.y + (row-1)*dy, 0);
 
                     // Collect valid grid points
                     for (int r = 0; r < row; r++) {
                         for (int c = 0; c < col; c++) {
-                            Point3D test(g.topLeft.x + c*dx, g.topLeft.y + r*dy, 0);
+                            Value3D test(g.topLeft.x + c*dx, g.topLeft.y + r*dy, 0);
                             if (FindWithTolerance(pts, test, EPS_LEN))
                                 pointsin.Add(test);
                         }
@@ -780,7 +780,7 @@ UVector<String> Hydro::Check(BEM_FMT type, bool irregular, bool autoIrregular, i
 	if (qtfType > 10 && F(Hydro::bemInfo[type].md).Find(FormatInt(qtfType-10)) < 0)
 		ret << F(t_("Solver does not support QTF calculation type"));
 			
-	if (qtfType%10 > 0 && F(Hydro::bemInfo[type].qtf).Find(FormatInt(qtfType%10)) < 0)
+	if (qtfType > 0 && qtfType < 10 && F(Hydro::bemInfo[type].qtf).Find(FormatInt(qtfType)) < 0)
 		ret << F(t_("Solver does not support QTF calculation type"));
 
 	if (!Hydro::bemInfo[type].autoCS && autoCS)
@@ -932,27 +932,25 @@ void Hydro::GetRAO(double critDamp) {
 			      
 	Initialize_Forces(dt.rao);
 
-	MatrixXd D  = MatrixXd::Zero(6, 6);		// Unused for now
-	MatrixXd D2 = MatrixXd::Zero(6, 6);
+	MatrixXd M = MatrixXd::Zero(6*dt.Nb, 6*dt.Nb);
+	for (int ib = 0; ib < dt.Nb; ++ib)
+        M.block<6, 6>(6*ib, 6*ib) = dt.msh[ib].dt.M;
 	
-	ASSERT(critDamp >= 0);
+	MatrixXd C = C_mat(false) + Cmoor_mat(false);
 	
-	for (int ib = 0; ib < dt.Nb; ++ib) {
-		MatrixXd C = C_mat(false, ib);
-		MatrixXd C_moor = Cmoor_mat(false, ib);
-		if (C_moor.size() == 36)
-			C += C_moor;
-		MatrixXd C_add = Cadd_mat(false, ib);
-		if (C_add.size() == 36)
-			C += C_add;
-		const MatrixXd &M_ = dt.msh[ib].dt.M;
-		for (int ih = 0; ih < dt.Nh; ++ih) {	
-			for (int ifr = 0; ifr < dt.Nf; ++ifr) {
-				VectorXcd RAO = GetRAO(dt.w[ifr], A_mat(false, ifr, ib, ib), B_mat(false, ifr, ib, ib), 
-								F_(false, dt.ex, ih, ifr, ib), C, M_, D, D2, critDamp);
+	MatrixXd Dlin = dt.Dlin.size() == sqr(6*dt.Nb) ? dt.Dlin : MatrixXd::Zero(6*dt.Nb, 6*dt.Nb);
+	
+	VectorXcd F(6*dt.Nb);
+	for (int ih = 0; ih < dt.Nh; ++ih) {	
+		for (int ifr = 0; ifr < dt.Nf; ++ifr) {
+			for (int ib = 0; ib < dt.Nb; ++ib)
+				F.segment<6>(6*ib) = F_(false, dt.ex, ih, ifr, ib);
+			
+			VectorXcd RAO = GetRAO(dt.w[ifr], A_mat(false, ifr), B_mat(false, ifr), 
+							F, C, M, Dlin, critDamp);
+			for (int ib = 0; ib < dt.Nb; ++ib) 
 				for (int idf = 0; idf < 6; ++idf)
-					dt.rao[ib][ih](ifr, idf) = RAO[idf];
-			}
+					dt.rao[ib][ih](ifr, idf) = RAO[idf + 6*ib];
 		}
 	}
 }
@@ -985,41 +983,35 @@ void Hydro::GetDampLin(double critDamp) {
 			throw Exc(t_("Insufficient data to get linear damping: Inertia matrix is required"));   
 	}	
 
-	for (int ib = 0; ib < dt.Nb; ++ib) {
-		MatrixXd Cstiff = C_mat(false, ib);
-		MatrixXd Cmoor = Cmoor_mat(false, ib);
-		MatrixXd Cadd = Cadd_mat(false, ib);
-		MatrixXd C = Eigen::MatrixXd::Zero(6, 6);
-		if (Cstiff.size() == 36)
-			C += Cstiff;
-		if (Cmoor.size() == 36)
-			C += Cmoor;
-		if (Cadd.size() == 36)
-			C += Cadd;
-		const MatrixXd &M_ = dt.msh[ib].dt.M;
-		MatrixXd avg;
-		avg.setConstant(6, 6, 0);
-		for (int ifr = 0; ifr < dt.Nf; ++ifr) {
-			MatrixXd Aw  = A_mat(false, ifr, ib, ib);
-			MatrixXd Aw0 = Aw.unaryExpr([](double x){return IsNum(x) ? x : 0;});		// Replaces Null with 0				
-			MatrixXd Dc  = CriticalDamping(critDamp, M_, Aw0, C);
-			
-			avg += Dc;
-		}
-		avg /= dt.Nf;
+	MatrixXd M = MatrixXd::Zero(6*dt.Nb, 6*dt.Nb);
+	for (int ib = 0; ib < dt.Nb; ++ib)
+        M.block<6, 6>(6*ib, 6*ib) = dt.msh[ib].dt.M;
+	
+	MatrixXd C = C_mat(false) + Cmoor_mat(false);
+	
+	MatrixXd avg;
+	avg.setZero(6*dt.Nb, 6*dt.Nb);
+	for (int ifr = 0; ifr < dt.Nf; ++ifr) {
+		MatrixXd Aw  = A_mat(false, ifr);
+		MatrixXd Aw0 = Aw.unaryExpr([](double x){return IsNum(x) ? x : 0;});		// Replaces Null with 0				
+		MatrixXd Dc  = CriticalDamping(critDamp, M, Aw0, C);
 		
-		dt.msh[ib].dt.Dlin = avg;
-	}	
+		avg += Dc;
+	}
+	avg /= dt.Nf;
+	
+	dt.Dlin = avg;	
 }
 
 VectorXcd Hydro::GetRAO(double w, const MatrixXd &Aw, const MatrixXd &Bw, const VectorXcd &Fwh, 
-		const MatrixXd &C, const MatrixXd &M, const MatrixXd &D, const MatrixXd &/*D2*/, double critDamp) {
+		const MatrixXd &C, const MatrixXd &M, const MatrixXd &D, double critDamp) {
 	MatrixXd Aw0   = Aw .unaryExpr([](double x){return IsNum(x) ? x : 0;}),		// Replaces Null with 0
 			 Bw0   = Bw .unaryExpr([](double x){return IsNum(x) ? x : 0;});
 	VectorXcd Fwh0 = Fwh.unaryExpr([](const std::complex<double> &x){return IsNum(x) ? x : 0;});
 
-	MatrixXd Dc = CriticalDamping(critDamp, M, Aw0, C);
-	Dc += D;
+	MatrixXd Dc = D;
+	if (critDamp > 0)
+		Dc += CriticalDamping(critDamp, M, Aw0, C);
 	
 	MatrixXcd m = C - sqr(w)*(M + Aw0) + i<double>()*w*(Bw0 + Dc);
 	if (!FullPivLU<MatrixXcd>(m).isInvertible())
@@ -1322,7 +1314,7 @@ String Hydro::SpreadNegative(Function <bool(String, int)> Status) {
 	return ret;
 }
 
-void Hydro::MapNodes(int ib, UVector<Point3D> &points, Tensor<double, 4> &Apan_nodes, Tensor<double, 4> &Bpan_nodes) const {
+void Hydro::MapNodes(int ib, UVector<Value3D> &points, Tensor<double, 4> &Apan_nodes, Tensor<double, 4> &Bpan_nodes) const {
 	if (points.IsEmpty())
 		throw Exc(t_("No points to map"));
 	
@@ -1331,7 +1323,7 @@ void Hydro::MapNodes(int ib, UVector<Point3D> &points, Tensor<double, 4> &Apan_n
 	Bpan_nodes.resize(points.size(), 6, 6, dt.Nf);
 	Bpan_nodes.setZero();
 	
-	auto GetClosest = [](const Point3D &p, const UVector<Point3D> &points)->int {
+	auto GetClosest = [](const Value3D &p, const UVector<Value3D> &points)->int {
 		double dmin = std::numeric_limits<double>::max();
 		int ipmin = -1;
 		for (int ip = 0; ip < points.size(); ++ip) {
@@ -1345,7 +1337,7 @@ void Hydro::MapNodes(int ib, UVector<Point3D> &points, Tensor<double, 4> &Apan_n
 	};
 	
 	for (int idp = 0; idp < dt.pots_rad[ib].size(); ++idp) {
-		const Point3D &p = dt.msh[ib].dt.mesh.panels[idp].centroidPaint;
+		const Value3D &p = dt.msh[ib].dt.mesh.panels[idp].centroidPaint;
 		int ip = GetClosest(p, points);
 		for (int ifr = 0; ifr < dt.Nf; ++ifr) {
 			for (int idf1 = 0; idf1 < 6; ++idf1) {		
@@ -1358,7 +1350,7 @@ void Hydro::MapNodes(int ib, UVector<Point3D> &points, Tensor<double, 4> &Apan_n
 	}
 }
 
-void Hydro::SaveMap(Grid &g, int ifr, bool onlyDiagonal, const UVector<int> &ids, const UVector<Point3D> &points, 
+void Hydro::SaveMap(Grid &g, int ifr, bool onlyDiagonal, const UVector<int> &ids, const UVector<Value3D> &points, 
 		const Tensor<double, 4> &Apan, const Tensor<double, 4> &Bpan) const {
 	g.SetNumHeaderRows(1);
 	g.SetRow(0);
@@ -1414,7 +1406,7 @@ void Hydro::SaveMap(Grid &g, int ifr, bool onlyDiagonal, const UVector<int> &ids
 	}
 }
 		
-void Hydro::SaveMap(String fileName, String type, int ifr, bool onlyDiagonal, const UVector<int> &ids, const UVector<Point3D> &points, 
+void Hydro::SaveMap(String fileName, String type, int ifr, bool onlyDiagonal, const UVector<int> &ids, const UVector<Value3D> &points, 
 		const Tensor<double, 4> &Apan, const Tensor<double, 4> &Bpan) const {
 	if (IsNull(ifr)) {
 		UArray<Grid> grid(dt.Nf);
@@ -1504,12 +1496,12 @@ void Hydro::SaveAkselos(int ib, String file) const {
 		g.SetRow(header);
 		for (int ip = 0; ip < dt.msh[ib].dt.mesh.panels.size(); ++ip) {
 			const Panel &p = dt.msh[ib].dt.mesh.panels[ip];
-			const UVector<Point3D> &nodes = dt.msh[ib].dt.mesh.nodes;
+			const UVector<Value3D> &nodes = dt.msh[ib].dt.mesh.nodes;
 			g.Set(ip).Set(ib).Set(p.surface0 + p.surface1);
 			g.Set(p.centroidPaint.x).Set(p.centroidPaint.y).Set(p.centroidPaint.z);
 			g.Set(p.normalPaint.x).Set(p.normalPaint.y).Set(p.normalPaint.z);
 			for (int iv = 0; iv < 4; ++iv) {
-				const Point3D &n = nodes[p.id[iv]];
+				const Value3D &n = nodes[p.id[iv]];
 				g.Set(n.x).Set(n.y).Set(n.z);
 			}
 			g.NextRowLF();
@@ -1547,7 +1539,7 @@ void Hydro::MapMeshes(UArray<Hydro> &hydros, int ib, const UVector<int> &idms, b
 	//double maxalld = 0;
 	int numUnMapped = 0;
 	for (int ip = 0; ip < pans.size(); ++ip) {				// For each panel of this Hydro
-		const Point3D &p = pans[ip].centroidPaint;			// looks for the Body in idms
+		const Value3D &p = pans[ip].centroidPaint;			// looks for the Body in idms
 		double mind = std::numeric_limits<double>::max();	// that has a panel closest to it
 		int idMin = Null;
 		for (int im = 0; im < idms.size(); ++im) {	
@@ -2015,7 +2007,7 @@ void Hydro::GetTranslationTo(const MatrixXd &to, bool force, Function <bool(Stri
 	
 	if (IsLoadedM()) {
 		for (int ib = 0; ib < dt.Nb; ++ib) 
-			Surface::TranslateInertia66(dt.msh[ib].dt.M, dt.msh[ib].dt.cg, dt.msh[ib].dt.c0, Point3D(to.col(ib)));
+			Surface::TranslateInertia66(dt.msh[ib].dt.M, dt.msh[ib].dt.cg, dt.msh[ib].dt.c0, Value3D(to.col(ib)));
 	}
 	
 	if (IsLoadedKirf()) {
@@ -2040,14 +2032,12 @@ void Hydro::GetTranslationTo(const MatrixXd &to, bool force, Function <bool(Stri
 	}
 
 	// Some previous data are now invalid. Translation algorithms are welcome
-	dt.rao.Clear();	
+	dt.rao.Clear();
+	Clear(dt.Cmoor);
+	Clear(dt.Dlin);	
 	for (int ib = 0; ib < dt.Nb; ++ib) {
 		Clear(dt.msh[ib].dt.Aadd);
 		Clear(dt.msh[ib].dt.C);
-		Clear(dt.msh[ib].dt.Cmoor);
-		Clear(dt.msh[ib].dt.Cadd);
-		Clear(dt.msh[ib].dt.Dlin);
-		Clear(dt.msh[ib].dt.Dquad);
 	}
 	
 	for (int ib = 0; ib < dt.Nb; ++ib)

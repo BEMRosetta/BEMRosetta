@@ -726,7 +726,7 @@ bool FastScatterBase::OnLoad0(String fileName0) {
 				name = FormatInt(r+1);
 			else
 				name = rightDown.arrayPoints.Get(r, 0);
-			Point3D p = Point3D(rightDown.arrayPoints.Get(r, 1), rightDown.arrayPoints.Get(r, 2), rightDown.arrayPoints.Get(r, 3));
+			Value3D p = Value3D(rightDown.arrayPoints.Get(r, 1), rightDown.arrayPoints.Get(r, 2), rightDown.arrayPoints.Get(r, 3));
 			if (!IsNull(p) && fout.FindParam(name) < 0) 
 				fout.pointParams << FastOut::PointParam(name, p, &fout);
 		}

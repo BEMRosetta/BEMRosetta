@@ -49,7 +49,7 @@ String SalomeBody::LoadDat0(String fileName) {
 				throw Exc(t_("Found more nodes that the indicated in the first row"));
 			
 			idnodes << (id-1);	
-			Point3D &node = dt.mesh.nodes.Add();
+			Value3D &node = dt.mesh.nodes.Add();
 			node.x = f.GetDouble(1);
 			node.y = f.GetDouble(2);
 			node.z = f.GetDouble(3); 

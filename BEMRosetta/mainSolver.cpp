@@ -71,11 +71,6 @@ MainSolverBody::MainSolverBody() {
 		y_0 <<= ~y_g;
 		z_0 <<= ~z_g;
 	};	
-	InitGrid(M, edM);
-	InitGrid(Dlin, edDlin);
-	InitGrid(Dquad, edDquad);	
-	InitGrid(Cadd, edCadd);
-	InitGrid(Cmoor, edCmoor);
 	
 	butMesh << [&]() {
 		Body::Load(mesh, ~fileMesh, Bem().rho, Bem().g, Null, Null, false);
@@ -136,8 +131,7 @@ void MainSolver_Save::Init() {
 	
 	arrayDOF.Reset();
 	arrayDOF.AddColumn(t_("DOF"));
-	arrayDOF.AddColumn(t_("Enabled")).With( 
-		[](One<Ctrl>& x) {
+	arrayDOF.AddColumn(t_("Enabled")).With([](One<Ctrl>& x) {
 			x.Create<Option>().NoWantFocus();
 		}
 	);
@@ -167,82 +161,23 @@ void MainSolver_Save::Init() {
 	opWaveHeight.WhenAction();
 	
 	dropQTF.WhenAction =[&]() {
-		opAutoQTF.Enable(~dropQTF == 7);
+		SetTexts();
 	};
 	opIrregular.WhenAction =[&]() {
-		opAutoIrregular.Enable(~opIrregular);
+		SetTexts();
 	};
-	opIrregular.WhenAction();
-			
+	opStanding.WhenAction =[&]() {
+		SetTexts();
+	};
+	
 	for (int i = 0; i < Hydro::NUMBEM; ++i)
 		if (Hydro::bemInfo[i].caseCanSave)
 			dropSolver.Add(i, Hydro::GetBemStrCase(static_cast<Hydro::BEM_FMT>(i)));		
 
 	dropSolver.SetIndex(min(dropSolverVal, dropSolver.GetCount()-1));
 	dropSolver.WhenAction = [&] {
-		int solver = ~dropSolver;
-		bool isNemoh = solver >= Hydro::NEMOH && solver <= Hydro::NEMOHv3;
-		
-		symX.Enable(!isNemoh && solver != Hydro::BEMROSETTA_H5);
-		symY.Enable(solver != Hydro::BEMROSETTA_H5);
-		opIncludeBin.Enable(isNemoh || solver == Hydro::HAMS || solver == Hydro::HAMS_MREL || solver == Hydro::ORCAWAVE_YML);
-		opSplit.Enable(isNemoh || solver == Hydro::HAMS || solver == Hydro::HAMS_MREL);
-		numSplit.Enable(opSplit.IsEnabled() && opSplit);
-		opThreads.Enable(solver == Hydro::ORCAWAVE_YML || solver == Hydro::AQWA_DAT || 
-							  solver == Hydro::CAPYTAINE_PY || solver == Hydro::WAMIT || 
-							  solver == Hydro::HAMS || solver == Hydro::HAMS_MREL);
-		numThreads.Enable(opThreads.IsEnabled() && !opThreads);
-		
-		labDOF.  Enable(isNemoh || solver == Hydro::HYDROSTAR);// || solver == Hydro::WAMIT || solver == Hydro::CAPYTAINE_PY);
-		arrayDOF.Enable(isNemoh || solver == Hydro::HYDROSTAR);// || solver == Hydro::WAMIT || solver == Hydro::CAPYTAINE_PY);
-		
-		withMesh.Enable(solver == Hydro::CAPYTAINE_PY);
-		withPotentials.Enable(solver == Hydro::ORCAWAVE_YML || solver == Hydro::AQWA_DAT || 
-								   solver == Hydro::CAPYTAINE_PY || solver == Hydro::HAMS || 
-								   solver == Hydro::HAMS_MREL || solver == Hydro::WAMIT);
-		arrayAdditional.Enable(solver == Hydro::HAMS || solver == Hydro::HAMS_MREL || solver == Hydro::WAMIT || solver == Hydro::ORCAWAVE_YML);
-		opWaveHeight.Enable(solver == Hydro::WAMIT ||  solver == Hydro::HAMS || solver == Hydro::HAMS_MREL);
-		opWaveHeight.WhenAction();
-		
-		fileMesh.Enable(solver == Hydro::ORCAWAVE_YML);
-		epsilon.Enable(solver == Hydro::ORCAWAVE_YML);
-		gap.Enable(solver == Hydro::ORCAWAVE_YML);
-		butMesh.Enable(solver == Hydro::ORCAWAVE_YML);
-		butMeshClear.Enable(solver == Hydro::ORCAWAVE_YML);
-		
-		int idQTF = dropQTF.GetIndex();
-		if (idQTF >= 0)
-			idQTF = dropQTF.GetKey(idQTF);
-		dropQTF.Clear();
-		dropQTF.Add(0, t_("No"));
-		for (int i = 0; i < (int)strlen(Hydro::bemInfo[solver].md); ++i) {
-			char c = Hydro::bemInfo[solver].md[i];
-			if (c == '7')
-				dropQTF.Add(17, t_("Mean drift. Control surface/Middle field"));
-			else if (c == '8')
-				dropQTF.Add(18, t_("Mean drift. Momentum conservation/Far field"));
-			else if (c == '9')
-				dropQTF.Add(19, t_("Mean drift. Pressure integration/Near field"));
-		}
-		for (int i = 0; i < (int)strlen(Hydro::bemInfo[solver].qtf); ++i) {
-			char c = Hydro::bemInfo[solver].qtf[i];
-			if (c == '7')
-				dropQTF.Add(7, t_("Control surface/Middle field"));
-			else if (c == '8')
-				dropQTF.Add(8, t_("Momentum conservation/Far field"));
-			else if (c == '9')
-				dropQTF.Add(9, t_("Pressure integration/Near field"));
-		}
-		if (dropQTF.HasKey(idQTF))
-			dropQTF.SetIndex(dropQTF.FindKey(idQTF));
-		else
-			dropQTF.SetData(0);
-		dropQTF.DropWidth(GetDropWidth(dropQTF));
-		dropQTF.Enable(strlen(Hydro::bemInfo[solver].qtf) > 0);
-		dropQTF.WhenAction();
+		SetTexts();
 	};
-	
-	dropSolver.WhenAction();
 	
 	butMeshClear << [&]() {
 		lidMesh.Clear();
@@ -252,13 +187,85 @@ void MainSolver_Save::Init() {
 		Body::Load(lidMesh, ~fileMesh, Bem().rho, Bem().g, Null, Null, false);
 		SetTexts();
 	};
+	SetTexts();
 }
 
 void MainSolver_Save::SetTexts() {
-	if (lidMesh.IsEmpty())
-		labMesh.SetText(t_("Not loaded")).SetFont(labMesh.GetFont().Bold(false).Italic(true));
+	opAutoQTF.Enable(~dropQTF == 7);
+	if (lidMesh.IsEmpty()) {
+		labMesh.SetText(t_("Not loaded"));
+		labMesh.SetFont(labMesh.GetFont().Bold(false).Italic(true));
+		fileMesh.Clear();
+	} else {
+		labMesh.SetText(F(t_("Panels: %d. Nodes: %d"), lidMesh.dt.mesh.panels.size(), lidMesh.dt.mesh.nodes.size()));
+		labMesh.SetFont(labMesh.GetFont().Bold(true).Italic(false));
+		fileMesh <<= lidMesh.dt.fileName;
+	}
+	
+	int solver = ~dropSolver;
+	bool isNemoh = solver >= Hydro::NEMOH && solver <= Hydro::NEMOHv3;
+	
+	symX.Enable(!isNemoh && solver != Hydro::BEMROSETTA_H5);
+	symY.Enable(solver != Hydro::BEMROSETTA_H5);
+	opIncludeBin.Enable(isNemoh || solver == Hydro::HAMS || solver == Hydro::HAMS_MREL || solver == Hydro::ORCAWAVE_YML);
+	opSplit.Enable(isNemoh || solver == Hydro::HAMS || solver == Hydro::HAMS_MREL);
+	numSplit.Enable(opSplit.IsEnabled() && opSplit);
+	opThreads.Enable(solver == Hydro::ORCAWAVE_YML || solver == Hydro::AQWA_DAT || 
+						  solver == Hydro::CAPYTAINE_PY || solver == Hydro::WAMIT || 
+						  solver == Hydro::HAMS || solver == Hydro::HAMS_MREL);
+	numThreads.Enable(opThreads.IsEnabled() && !opThreads);
+	
+	labDOF.  Enable(isNemoh || solver == Hydro::HYDROSTAR);// || solver == Hydro::WAMIT || solver == Hydro::CAPYTAINE_PY);
+	arrayDOF.Enable(isNemoh || solver == Hydro::HYDROSTAR);// || solver == Hydro::WAMIT || solver == Hydro::CAPYTAINE_PY);
+	
+	withMesh.Enable(solver == Hydro::CAPYTAINE_PY);
+	withPotentials.Enable(solver == Hydro::ORCAWAVE_YML || solver == Hydro::AQWA_DAT || 
+							   solver == Hydro::CAPYTAINE_PY || solver == Hydro::HAMS || 
+							   solver == Hydro::HAMS_MREL || solver == Hydro::WAMIT);
+	arrayAdditional.Enable(solver == Hydro::HAMS || solver == Hydro::HAMS_MREL || solver == Hydro::WAMIT || solver == Hydro::ORCAWAVE_YML);
+	opWaveHeight.Enable(solver == Hydro::WAMIT ||  solver == Hydro::HAMS || solver == Hydro::HAMS_MREL);
+	opWaveHeight.WhenAction();
+	
+	bool standing = Hydro::ORCAWAVE_YML || solver == Hydro::AQWA_DAT || solver == Hydro::HYDROSTAR;
+	opStanding.Enable(standing);
+	fileMesh.Enable(~opStanding && standing);
+	epsilon.Enable(~opStanding && standing);
+	gap.Enable(~opStanding && (solver == Hydro::AQWA_DAT));
+	butMesh.Enable(~opStanding && standing);
+	butMeshClear.Enable(~opStanding && standing);
+	labMesh.Enable(~opStanding && standing);
+	
+	opAutoIrregular.Enable(~opIrregular);
+	
+	int idQTF = dropQTF.GetIndex();
+	if (idQTF >= 0)
+		idQTF = dropQTF.GetKey(idQTF);
+	dropQTF.Clear();
+	dropQTF.Add(0, t_("No"));
+	for (int i = 0; i < (int)strlen(Hydro::bemInfo[solver].md); ++i) {
+		char c = Hydro::bemInfo[solver].md[i];
+		if (c == '7')
+			dropQTF.Add(17, t_("Mean drift. Control surface/Middle field"));
+		else if (c == '8')
+			dropQTF.Add(18, t_("Mean drift. Momentum conservation/Far field"));
+		else if (c == '9')
+			dropQTF.Add(19, t_("Mean drift. Pressure integration/Near field"));
+	}
+	for (int i = 0; i < (int)strlen(Hydro::bemInfo[solver].qtf); ++i) {
+		char c = Hydro::bemInfo[solver].qtf[i];
+		if (c == '7')
+			dropQTF.Add(7, t_("Control surface/Middle field"));
+		else if (c == '8')
+			dropQTF.Add(8, t_("Momentum conservation/Far field"));
+		else if (c == '9')
+			dropQTF.Add(9, t_("Pressure integration/Near field"));
+	}
+	if (dropQTF.HasKey(idQTF))
+		dropQTF.SetIndex(dropQTF.FindKey(idQTF));
 	else
-		labMesh.SetText(F(t_("Panels: %d. Nodes: %d"), lidMesh.dt.mesh.panels.size(), lidMesh.dt.mesh.nodes.size())).SetFont(labMesh.GetFont().Bold(true).Italic(false));
+		dropQTF.SetData(0);
+	dropQTF.DropWidth(GetDropWidth(dropQTF));
+	dropQTF.Enable(dropQTF.GetCount() > 0);
 }
 
 void MainSolverBody::SetTexts(bool updateInertia) {
@@ -283,7 +290,7 @@ void MainSolverBody::SetTexts(bool updateInertia) {
 	
 	if (updateInertia) {
 		if (mesh.dt.M.size() == 36) 
-			MatrixXdToGridCtrl(M, mesh.dt.M, 6, 6, 0);
+			M.InputData(mesh.dt.M, false);
 		if (!IsNull(mesh.dt.c0)) {
 			x_0 <<= mesh.dt.c0.x;
 			y_0 <<= mesh.dt.c0.y;
@@ -310,6 +317,7 @@ void MainSolver::Init() {
 	MainSolverBody &b = bodiesEach.Add();
 	CtrlScroll &bscroll = bodiesEachScroll.Add();
 	CtrlLayout(b);
+	b.Init(1);
 	
 	bodies.selector.Add(bscroll.AddPane(b, true, true).SizePos(), "Body 1");
 	b.name <<= "Body 1";
@@ -463,8 +471,6 @@ void MainSolver::Load() {
 }
 	
 void MainSolver::Load(String file) {
-	Hydro tmp_hy;											// Just for loading and transferring to gen and bodies
-	
 	Progress progress(t_("Loading BEM files..."), 100); 
 
 	gen.opFreq <<= 1;
@@ -525,11 +531,13 @@ void MainSolver::Load(String file) {
 		b.y_g = Nvl(tmp_b.dt.cg.y, b.mesh.dt.cg.y);
 		b.z_g = Nvl(tmp_b.dt.cg.z, b.mesh.dt.cg.z);
 		
-		MatrixXdToGridCtrl(b.M, tmp_b.dt.M, 6, 6, 0);
-		MatrixXdToGridCtrl(b.Dlin, tmp_b.dt.Dlin, 6, 6, 0);
-		MatrixXdToGridCtrl(b.Dquad, tmp_b.dt.Dquad, 6, 6, 0);
-		MatrixXdToGridCtrl(b.Cadd, tmp_b.dt.Cadd, 6, 6, 0);
-		MatrixXdToGridCtrl(b.Cmoor, tmp_b.dt.Cmoor, 6, 6, 0);
+		b.Init(tmp_hy.dt.Nb);
+		
+		b.M.InputData(tmp_b.dt.M, false);
+		b.Dlin.InputData(tmp_hy.Dlin_dim_mat(ib), false);
+		b.Cmoor.InputData(tmp_hy.Cmoor_mat(false, ib), false);
+		b.Dlin.ScrollColumns(6*ib);
+		b.Cmoor.ScrollColumns(6*ib);
 	}
 	
 	bodies.selector.SetCursor(0);
@@ -539,13 +547,13 @@ void MainSolver::Load(String file) {
 		gen.listFreq.number <<= tmp_hy.dt.Nf;
 		gen.listFreq.from <<= First(tmp_hy.dt.w);
 		gen.listFreq.to <<= Last(tmp_hy.dt.w);
-		VectorToGridCtrl(gen.listFreq.grid, tmp_hy.dt.w, 0, Null);
+		gen.listFreq.grid.SetDimension(tmp_hy.dt.w.size(), 1).InputData(tmp_hy.dt.w);
 	}
 	if (!tmp_hy.dt.head.IsEmpty()) {
 		gen.listHead.number <<= tmp_hy.dt.Nh;
 		gen.listHead.from <<= First(tmp_hy.dt.head);
 		gen.listHead.to <<= Last(tmp_hy.dt.head);
-		VectorToGridCtrl(gen.listHead.grid, tmp_hy.dt.head, 0, Null);
+		gen.listHead.grid.SetDimension(tmp_hy.dt.head.size(), 1).InputData(tmp_hy.dt.head);
 	}
 	
 	if (save.dropSolver.HasKey(tmp_hy.dt.solver))
@@ -568,7 +576,18 @@ void MainSolver::Load(String file) {
 	for (int ib = 0; ib < tmp_hy.dt.Nb; ++ib)
 		if (tmp_hy.dt.pots_dif.size() > 0 || tmp_hy.dt.pots_rad.size() > 0)
 			save.withPotentials = true;
-		
+	
+	if (!IsNull(tmp_hy.dt.epsilon)) {
+		save.epsilon = tmp_hy.dt.epsilon;
+		save.gap = tmp_hy.dt.gap;
+	}
+	if (tmp_hy.dt.standinglid.IsEmpty())
+		save.butMeshClear.WhenAction();
+	else {
+		save.lidMesh = clone(tmp_hy.dt.standinglid);
+		save.SetTexts();
+	}
+	
 	Pointf topLeft;
 	Pointf bottomRight;
 	int cols;
@@ -653,11 +672,13 @@ bool MainSolver::CopyHydro(Hydro &hy) {
 		b.dt.cg[0]    = mb.x_g;
 		b.dt.cg[1]    = mb.y_g;
 		b.dt.cg[2]    = mb.z_g;
-		b.dt.M 		  = GridCtrlToMatrixXd(mb.M);
-		b.dt.Dlin 	  = GridCtrlToMatrixXd(mb.Dlin);
-		b.dt.Dquad 	  = GridCtrlToMatrixXd(mb.Dquad);
-		b.dt.Cadd 	  = GridCtrlToMatrixXd(mb.Cadd);
-		b.dt.Cmoor 	  = GridCtrlToMatrixXd(mb.Cmoor);
+		
+		mb.M.OutputData(b.dt.M, false);
+		MatrixXd data;
+		mb.Dlin.OutputData(data, false);
+		hy.Dlin_mat_Set(ib, data);
+		mb.Cmoor.OutputData(data, false);
+		hy.Cmoor_mat_Set(false, ib, data);
 	}
 	
 	hy.dt.standinglid = clone(save.lidMesh);
@@ -667,7 +688,7 @@ bool MainSolver::CopyHydro(Hydro &hy) {
 	hy.dt.Nf = gen.listFreq.number;
 	hy.dt.w.SetCount(gen.listFreq.number);
 	for (int i = 0; i < gen.listFreq.number; ++i) {
-		double dat = ScanDouble(~gen.listFreq.grid.Get(i, 0));;
+		double dat = gen.listFreq.grid(i, 0);
 		if (gen.opFreq == 0)
 			dat = 2*M_PI/dat;
 		else if (gen.opFreq == 2)
@@ -679,7 +700,7 @@ bool MainSolver::CopyHydro(Hydro &hy) {
 	hy.dt.Nh = gen.listHead.number;
 	hy.dt.head.SetCount(gen.listHead.number);
 	for (int i = 0; i < gen.listHead.number; ++i)
-		hy.dt.head[i] = ScanDouble(~gen.listHead.grid.Get(i, 0));
+		hy.dt.head[i] = gen.listHead.grid(i, 0);
 	
 	hy.dt.name = ~gen.name;
 	hy.dt.g = ~gen.g;
@@ -793,11 +814,9 @@ void MainSolver::arrayOnDuplicate() {
 	last.fileMesh <<= ~sel.fileMesh;
 	last.fileLid <<= ~sel.fileLid;
 	
-	MatrixXdToGridCtrl(last.M, GridCtrlToMatrixXd(sel.M), 6, 6, 0);
-	MatrixXdToGridCtrl(last.Cadd, GridCtrlToMatrixXd(sel.Cadd), 6, 6, 0);
-	MatrixXdToGridCtrl(last.Cmoor, GridCtrlToMatrixXd(sel.Cmoor), 6, 6, 0);
-	MatrixXdToGridCtrl(last.Dlin, GridCtrlToMatrixXd(sel.Dlin), 6, 6, 0);
-	MatrixXdToGridCtrl(last.Dquad, GridCtrlToMatrixXd(sel.Dquad), 6, 6, 0);
+	last.M.CopyData(sel.M);
+	last.Cmoor.CopyData(sel.Cmoor);
+	last.Dlin.CopyData(sel.Dlin);
 	
 	last.mesh = clone(sel.mesh);
 	last.lid = clone(sel.lid);
@@ -838,14 +857,12 @@ bool MainSolver::OnSave() {
 		if (save.withPotentials)
 			save.withMesh <<= true;
 		
-		Hydro hy;
-		
-		if (!CopyHydro(hy))
+		if (!CopyHydro(tmp_hy))
 			return false;
 		
 		Hydro::BEM_FMT solver = (Hydro::BEM_FMT)int(~save.dropSolver);
 		
-		UVector<String> errors = hy.Check(solver, ~save.opIrregular, ~save.opAutoIrregular, ~save.dropQTF, ~save.opAutoQTF);
+		UVector<String> errors = tmp_hy.Check(solver, ~save.opIrregular, ~save.opAutoIrregular, ~save.dropQTF, ~save.opAutoQTF);
 		
 		if (!errors.IsEmpty()) {
 			String str;
@@ -868,10 +885,10 @@ bool MainSolver::OnSave() {
 			if (IsNull(~save.numSplit)) {
 				BEM::PrintError(t_("Please enter number of parts to split the simulation (min. is 2)"));
 				return false;
-			} else if (int(~save.numSplit) > hy.dt.Nf) {
-				if (PromptOKCancel(F(t_("Number of split cases %d must not be higher than number of frequencies %d"), int(~save.numSplit), hy.dt.Nf)
+			} else if (int(~save.numSplit) > tmp_hy.dt.Nf) {
+				if (PromptOKCancel(F(t_("Number of split cases %d must not be higher than number of frequencies %d"), int(~save.numSplit), tmp_hy.dt.Nf)
 							   + F("&") + t_("Do you wish to fit the number of cases to the number of frequencies?"))) 
-					save.numSplit <<= hy.dt.Nf;
+					save.numSplit <<= tmp_hy.dt.Nf;
 				else
 					return false;
 			}
@@ -882,9 +899,9 @@ bool MainSolver::OnSave() {
 			listDOF[r] = save.arrayDOF.Get(r, 1);
 		
 		// Listing all the points to be measured
-		UVector<Point3D> listPoints;
+		UVector<Value3D> listPoints;
 		for (int r = 0; r < save.arrayAdditional.GetRowCount(); ++r)
-			listPoints << Point3D(save.arrayAdditional.Get(r, 0),
+			listPoints << Value3D(save.arrayAdditional.Get(r, 0),
 								  save.arrayAdditional.Get(r, 1),
 								  save.arrayAdditional.Get(r, 2));
 		double x0 = save.arrayArea.Get(0, 1),
@@ -905,7 +922,7 @@ bool MainSolver::OnSave() {
 			LinSpaced(ypoints, ny, y0, y0+dy);
 			for (double x : xpoints)
 			 	for (double y : ypoints)
-					listPoints << Point3D(x, y, 0);
+					listPoints << Value3D(x, y, 0);
 		}
 		WaitCursor waitcursor;
 		
@@ -917,7 +934,7 @@ bool MainSolver::OnSave() {
 		if (save.opThreads.IsEnabled() && !save.opThreads)
 			nThreads = save.numThreads;
 				
-		hy.SaveCase(folder, solver, ~save.symY, ~save.symX,
+		tmp_hy.SaveCase(folder, solver, ~save.symY, ~save.symX,
 					~save.opIrregular, ~save.opAutoIrregular && ~save.opIrregular, ~save.dropQTF, ~save.opAutoQTF && (int(~save.dropQTF)%10 == 7),
 					~save.opIncludeBin, nSplit, nThreads,
 					~save.withPotentials, ~save.withMesh, listDOF, listPoints);
@@ -927,32 +944,4 @@ bool MainSolver::OnSave() {
 	}
 	
 	return true;
-}
-
-Eigen::MatrixXd GridCtrlToMatrixXd(const GridCtrl &grid) {
-	MatrixXd mat(grid.GetColumnCount(), grid.GetRowCount());
-	
-	for (int x = 0; x < mat.cols(); ++x)
-		for (int y = 0; y < mat.rows(); ++y)
-			mat(y, x) = grid.Get(y, x);
-	
-	return mat;
-}
-
-void MatrixXdToGridCtrl(GridCtrl &grid, const Eigen::MatrixXd &mat, int rows, int cols, double val) {
-	grid.Clear(false);
-	for (int x = 0; x < cols; ++x)
-		for (int y = 0; y < rows; ++y)
-			grid.Set(y, x, val);
-	for (int x = 0; x < mat.cols(); ++x)
-		for (int y = 0; y < mat.rows(); ++y)
-			grid.Set(y, x, mat(y, x));
-}
-
-void VectorToGridCtrl(GridCtrl &grid, const Upp::Vector<double> &mat, int rows, double val) {
-	grid.Clear(false);
-	for (int y = 0; y < rows; ++y)
-		grid.Set(y, 0, val);
-	for (int y = 0; y < mat.size(); ++y)
-		grid.Set(y, 0, mat[y]);
 }

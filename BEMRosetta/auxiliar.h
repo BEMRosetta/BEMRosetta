@@ -146,23 +146,6 @@ private:
 	}
 };
 
-struct HeadConvert : Convert {
-	virtual Value Format(const Value& q) const {
-		if (IsNull(q))
-			return String();
-		return FormatDoubleDecimals(ScanDouble(q.ToString()), 5);
-	}
-};
-
-// Helper to add Edits to GridCtrl
-class GridEditors {
-	UArray<Ctrl> ctrls; 
-public:
-	template <class T>
-	T& Add()    { return ctrls.Create<T>(); }
-	void Clear() { ctrls.Clear(); }
-};
-
 class SelectList : public WithSelectList<StaticRect> {
 public:
 	typedef SelectList CLASSNAME;	
@@ -174,8 +157,8 @@ public:
 		
 		CtrlLayout(*this);
 		
-		grid.AddColumn("").SetConvert(Single<HeadConvert>()).Edit(edit);
-		grid.Editing().MultiSelect().Removing().Clipboard().Sorting(false).ExtraPaste();
+		grid.AddColumn("").SetColFormat("%.5g");
+		grid.LockColumns().AllowRowInsertDelete();
 		
 		Set(_title, _param, _units);
 		
@@ -189,7 +172,7 @@ public:
 		labTitle.SetText(title);
 		labFrom.SetText(F("Min [%s]", units));
 		labTo.SetText(F("Max [%s]", units));
-		grid.GetColumn(0).Name(F("%s [%s]", param, units));
+		grid.SetColHeader(0, F("%s [%s]", param, units));
 	}
 	void Jsonize(JsonIO &json) {
 		json
@@ -204,13 +187,13 @@ public:
 			to <<= to0;
 		} else {
 			number <<= num;
-			from <<= grid(0, 0);
-			to <<= grid(num - 1, 0);
+			from <<= (double)grid(0, 0);
+			to <<= (double)grid(num - 1, 0);
 		}
-		grid.WhenPaste = grid.WhenEnter = grid.WhenCursor = grid.WhenRemoveRow = [&]() {
+		
+		auto changed = [&](auto&&...) {
 			UVector<double> data;
-			for (int i = 0; i < grid.GetCount(); ++i)
-				data << grid(i, 0);
+			grid.OutputData(data);
 			if (data.IsEmpty())
 				return;
 			Sort(data);
@@ -219,6 +202,10 @@ public:
 			to <<= Last(data);
 		};
 		
+		grid.WhenCellEdited = changed;
+		grid.WhenRowsRemoved = changed;
+		grid.WhenPaste = changed;
+	
 		from.WhenAction = to.WhenAction = number.WhenAction = [&]() {
 			if (IsNull(number) || number < 1 || IsNull(from) || IsNull(to) || to <= from)
 				return;
@@ -229,7 +216,7 @@ public:
 				delta = (to - from)/(number - 1);
 			grid.Clear();
 			for (int i = 0; i < number; ++i)
-				grid.Add(from + i*delta);	
+				grid(i, 0) = from + i*delta;	
 		};
 		if (grid.IsEmpty())
 			from.WhenAction();
@@ -270,8 +257,5 @@ struct ConvertRound : Convert {
 
 const Color &GetColorId(int id);
 
-Eigen::MatrixXd GridCtrlToMatrixXd(const GridCtrl &grid);
-void MatrixXdToGridCtrl(GridCtrl &grid, const Eigen::MatrixXd &mat, int rows, int cols, double val);
-void VectorToGridCtrl(GridCtrl &grid, const Upp::Vector<double> &mat, int rows, double val);
 	
 #endif

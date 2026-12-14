@@ -50,7 +50,7 @@ String DiodoreBody::LoadDat(UArray<Body> &_mesh, String fileName) {
 				;
 			else {
 				idnodes << (f.GetInt(0)-1);		// Node ids may jump
-				Point3D &node = msh.dt.mesh.nodes.Add();
+				Value3D &node = msh.dt.mesh.nodes.Add();
 				node.x = f.GetDouble(1);
 				node.y = f.GetDouble(2);
 				node.z = f.GetDouble(3); 
@@ -91,10 +91,10 @@ void DiodoreBody::SaveDat(String fileName, const Surface &surf) {
 		throw Exc(F(t_("Impossible to open '%s'"), fileName));	
 	
 	const UVector<Panel> &panels = surf.panels;
-	const UVector<Point3D> &nodes = surf.nodes;
+	const UVector<Value3D> &nodes = surf.nodes;
 	
 	for (int i = 0; i < nodes.size(); ++i) {
-		const Point3D &node = nodes[i];
+		const Value3D &node = nodes[i];
 		out << F("  %8d    % 014.7E   %014.7E   % 014.7E\n", i+1, node.x, node.y, node.z);
 	}
 	out << "*RETURN\n";

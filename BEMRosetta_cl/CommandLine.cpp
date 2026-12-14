@@ -3,7 +3,7 @@
 #include "BEMRosetta.h"
 #include "FastOut.h"
 #ifdef PLATFORM_WIN32
-#include "orca.h"
+#include "orcadll.h"
 #endif
 #include "libbemrosetta.h"
 #include <ScatterDraw/ScatterDraw.h>
@@ -811,77 +811,7 @@ bool BMR_Data::ConsoleMain(const UVector<String>& _command, bool gui) {
 									CheckIfAvailableArg(command, ++ic, "idMesh");							int idMesh = ScanInt(command[ic]);
 									_BMR_Bem_ControlSurface_Load(idBody, idMesh);
 									BEM::Print("\n" + F(t_("Model %d, css %d loaded lid '%s'"), bemid+1, idBody, idMesh));
-								} /*else if (ToLower(command[ic]) == "c0") {
-									CheckIfAvailableArg(command, ++ic, "c0.x");							double c0x = ScanDouble(command[ic]);
-									if (IsNull(c0x))
-										throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-									CheckIfAvailableArg(command, ++ic, "c0.y");							double c0y = ScanDouble(command[ic]);
-									if (IsNull(c0y))
-										throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-									CheckIfAvailableArg(command, ++ic, "c0.z");							double c0z = ScanDouble(command[ic]);
-									if (IsNull(c0z))
-										throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-									BMR_Bem_Body_C0_Set(c0x, c0y, c0z);
-									BEM::Print("\n" + F(t_("Model %d, body %d C0 is %f, %f, %f"), bemid+1, bembodyid+1, c0x, c0y, c0z));
-								} else if (ToLower(command[ic]) == "cg") {
-									CheckIfAvailableArg(command, ++ic, "cg.x");							double cgx = ScanDouble(command[ic]);
-									if (IsNull(cgx))
-										throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-									CheckIfAvailableArg(command, ++ic, "cg.y");							double cgy = ScanDouble(command[ic]);
-									if (IsNull(cgy))
-										throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-									CheckIfAvailableArg(command, ++ic, "cg.z");							double cgz = ScanDouble(command[ic]);					
-									if (IsNull(cgz))
-										throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-									BMR_Bem_Body_Cg_Set(cgx, cgy, cgz);
-									BEM::Print("\n" + F(t_("Model %d, body %d CG is %f, %f, %f"), bemid+1, bembodyid+1, cgx, cgy, cgz));
-								} else if (ToLower(command[ic]) == "inertia") {
-									MatrixXd M(6, 6);
-									for (int r = 0; r < 6; ++r) {
-										for (int c = 0; c < 6; ++c) {
-											CheckIfAvailableArg(command, ++ic, F("inertia(%d,%d)", r+1, c+1));			double d = ScanDouble(command[ic]);
-											if (IsNull(d))
-												throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-											M(r, c) = d;
-										}
-									}
-									int dim[] = {6,6};
-									BMR_Bem_Body_Inertia_Set(M.data(), dim);
-									BEM::Print("\n" + F(t_("Model %d, body %d inertia matrix loaded"), bemid+1, bembodyid+1));
-								} else if (ToLower(command[ic]) == "lineardamping") {
-									hy.dt.msh[bembodyid].dt.Dlin.resize(6, 6);
-									for (int r = 0; r < 6; ++r) {
-										for (int c = 0; c < 6; ++c) {
-											CheckIfAvailableArg(command, ++ic, F("linearDamping(%d,%d)", r+1, c+1));	double d = ScanDouble(command[ic]);
-											if (IsNull(d))
-												throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-											hy.dt.msh[bembodyid].dt.Dlin(r, c) = d;
-										}
-									}
-									BEM::Print("\n" + F(t_("Model %d, body %d linear damping matrix loaded"), bemid+1, bembodyid+1));
-								} else if (ToLower(command[ic]) == "quadraticdamping") {
-									hy.dt.msh[bembodyid].dt.Dquad.resize(6, 6);
-									for (int r = 0; r < 6; ++r) {
-										for (int c = 0; c < 6; ++c) {
-**bem**										CheckIfAvailableArg(command, ++ic, F("quadraticDamping(%d,%d)", r+1, c+1));	double d = ScanDouble(command[ic]);
-											if (IsNull(d))
-												throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-											hy.dt.msh[bembodyid].dt.Dquad(r, c) = d;
-										}
-									}
-									BEM::Print("\n" + F(t_("Model %d, body %d quadratic damping matrix loaded"), bemid+1, bembodyid+1));
-								} else if (ToLower(command[ic]) == "additionalstiffness") {
-									hy.dt.msh[bembodyid].dt.Cadd.resize(6, 6);
-									for (int r = 0; r < 6; ++r) {
-										for (int c = 0; c < 6; ++c) {
-											CheckIfAvailableArg(command, ++ic, F("additionalStiffness(%d,%d)", r+1, c+1));	double d = ScanDouble(command[ic]);
-											if (IsNull(d))
-												throw Exc(F(t_("Wrong argument '%s'"), command[ic]));
-											hy.dt.msh[bembodyid].dt.Cadd(r, c) = d;
-										}
-									}
-									BEM::Print("\n" + F(t_("Model %d, body %d additional stiffness matrix loaded"), bemid+1, bembodyid+1));
-								}*/ else 
+								} else 
 									throw Exc(F(t_("Wrong command '%s'"), command[ic]));
 							}
 						} else if (param == "-p" || param == "-print") {
@@ -1242,7 +1172,7 @@ bool BMR_Data::ConsoleMain(const UVector<String>& _command, bool gui) {
 									BEM::Print(t_("Inertia:") + F(" "));
 									lastPrint.Clear();
 									Eigen::Matrix3d inertia;
-									Point3D centre;
+									Value3D centre;
 									CheckIfAvailableArg(command, ++ic, "Inertia cx");
 									centre.x = ScanDouble(command[ic]);
 									CheckIfAvailableArg(command, ++ic, "Inertia cy");
@@ -1673,7 +1603,7 @@ bool BMR_Data::ConsoleMain(const UVector<String>& _command, bool gui) {
 							if (!orca.IsWaveLoaded())
 								throw t_("OrcaFlex wave model not loaded");
 							
-							Point3D pos;
+							Value3D pos;
 							
 							CheckIfAvailableArg(command, ++ic, "-translatewave x");
 							pos.x = ScanDouble(command[ic]);
@@ -1914,7 +1844,7 @@ bool BMR_Data::ConsoleMain(const UVector<String>& _command, bool gui) {
 					} else if (nextcommands == "aqwa") {
 						if (param == "-r" || param == "-run") {
 							CheckIfAvailableArg(command, ++ic, "-run from");
-							String dat = command[ic];
+							String dat = TrimQuotes(Trim(command[ic]));
 							
 							auto RunAqwa = [](String dat) {
 								String comm = F("cmd.exe /c \"\"%s\" \"%s\" /nowind\"", Bem().aqwaPath, dat);
@@ -1944,6 +1874,7 @@ bool BMR_Data::ConsoleMain(const UVector<String>& _command, bool gui) {
 							RunAqwa(dat);
 							
 							String mes = ForceExtSafer(dat, ".mes");
+
 							UArray<Body> body;
 							double sz = 0;
 							

@@ -16,6 +16,8 @@
 
 class Main;
 
+void InitGrid(SheetCtrl &sheet, int Nb = 1);
+
 class FreqSelector : public StaticRect {
 public:
 	typedef FreqSelector CLASSNAME;
@@ -349,7 +351,7 @@ private:
 class VideoSequence {
 public:
 	struct VideoRecord {
-		Point3D pos, angle, c0;
+		Value3D pos, angle, c0;
 		double time;
 		void Jsonize(JsonIO &json) {
 			json
@@ -402,7 +404,7 @@ public:
 			return 0;			// Pos already processed
 	}
 	virtual int size() {return reg.size();}
-	void Add(const Point3D &pos, const Point3D &angle, const Point3D &c0) {
+	void Add(const Value3D &pos, const Value3D &angle, const Value3D &c0) {
 		auto &rg = reg.Add();
 		rg.pos = clone(pos);
 		rg.angle = clone(angle);
@@ -795,21 +797,21 @@ public:
 	void FromGrid(UArray<Body::ControlData::ControlPoint> &cpa) const {
 		cpa.Clear();
 		for (int r = 0; r < grid.GetRowCount(); ++r) {
-			Body::ControlData::ControlPoint &cp = cpa.Add();		
+			Body::ControlData::ControlPoint &cp = cpa.Add();
 			cp.name = grid.Get(r, 0);
-			cp.p.x 	= grid.Get(r, 1);
-			cp.p.y 	= grid.Get(r, 2);
-			cp.p.z 	= grid.Get(r, 3);
+			cp.p.x  = grid.Get(r, 1);
+			cp.p.y  = grid.Get(r, 2);
+			cp.p.z  = grid.Get(r, 3);
 		};
 	}
 	void ToGrid(const UArray<Body::ControlData::ControlPoint> &cpa) {
 		grid.Clear();
 		for (int r = 0; r < cpa.size(); ++r) {
-			const Body::ControlData::ControlPoint &cp = cpa[r];		
+			const Body::ControlData::ControlPoint &cp = cpa[r];
 			grid.Add(cp.name, cp.p.x, cp.p.y, cp.p.z);
 		};
 	}
-private:	
+private:
 	EditString name;
 	EditDouble x, y, z;
 };
@@ -838,23 +840,23 @@ public:
 	void FromGrid(UArray<Body::ControlData::ControlLoad> &cpa) const {
 		cpa.Clear();
 		for (int r = 0; r < grid.GetRowCount(); ++r) {
-			Body::ControlData::ControlLoad &cp = cpa.Add();		
+			Body::ControlData::ControlLoad &cp = cpa.Add();
 			cp.name = grid.Get(r, 0);
 			cp.loaded = grid.Get(r, 1);
-			cp.p.x 	= grid.Get(r, 2);
-			cp.p.y 	= grid.Get(r, 3);
-			cp.p.z 	= grid.Get(r, 4);
+			cp.p.x  = grid.Get(r, 2);
+			cp.p.y  = grid.Get(r, 3);
+			cp.p.z  = grid.Get(r, 4);
 			cp.mass = grid.Get(r, 5);
 		};
 	}
 	void ToGrid(const UArray<Body::ControlData::ControlLoad> &cpa) {
 		grid.Clear();
 		for (int r = 0; r < cpa.size(); ++r) {
-			const Body::ControlData::ControlLoad &cp = cpa[r];		
+			const Body::ControlData::ControlLoad &cp = cpa[r];
 			grid.Add(cp.name, true, cp.p.x, cp.p.y, cp.p.z, cp.mass);
 		};
 	}
-private:	
+private:
 	EditString name;
 	EditDouble x, y, z, mass;
 };
@@ -888,7 +890,7 @@ public:
 	}
 	void SelectId(int id) {
 		for (int r = 0; r < grid.GetRowCount(); ++r) {
-			if (grid.Get(r, 0) == id) 
+			if (grid.Get(r, 0) == id)
 				grid.SetRowHeight(r+1, 0);		// The header counts! (r+1)
 			else
 				grid.SetRowHeight(r+1, StdFont().GetHeight());
@@ -902,7 +904,7 @@ public:
 	
 	DropCtrlDialogRevolution();
 		
-private:	
+private:
 	EditDouble y, z;
 	UVector<Pointf> points;
 	
@@ -915,7 +917,7 @@ public:
 	
 	DropCtrlDialogPolygon();
 		
-private:	
+private:
 	EditDouble x, y;
 	UVector<Pointf> points;
 	
@@ -983,7 +985,7 @@ public:
 		
 	WithMenuBody<StaticRect> menuOpen;
 	WithMenuBodyPlot<StaticRect> menuPlot;
-	WithMenuBodyProcess<StaticRect> menuProcess; 
+	WithMenuBodyProcess<StaticRect> menuProcess;
 	MenuProcessInertia menuProcessInertia;
 	WithMenuBodyMove<StaticRect> menuMove;
 	WithMenuBodyEdit<StaticRect> menuEdit;
@@ -1014,7 +1016,7 @@ private:
 	MainViewData mainViewData;
 	SplitterButton splitterAll, splitterVideo;
 	MainSummaryBody mainSummary;
-	MainMatrixKA mainStiffness, mainStiffness2, mainM;
+	MainMatrixKA mainStiffness, mainStiffnessMoor, mainM;
 	MainGZ mainGZ;
 
 	UArray<Option> optionsPlot;
@@ -1060,19 +1062,22 @@ public:
 	Body mesh, lid, cs;
 	
 	void SetTexts(bool updateInertia = false);
-
-private:
-	GridEditors edM, edDlin, edDquad, edCadd, edCmoor;
+	
+	void Init(int ib) {
+		InitGrid(M);
+		InitGrid(Dlin, ib);
+		InitGrid(Cmoor, ib);
+	}
 };
 
 class MainMenuEdit : public WithMenuEdit<StaticRect> {
 public:
 	typedef MainMenuEdit CLASSNAME;
 	
-	MainMenuEdit();
-
-private:
-	GridEditors edDlin, edDquad, edCadd, edCmoor;
+	void Init(int Nb) {
+		InitGrid(Dlin, Nb);
+		InitGrid(Cmoor, Nb);
+	}
 };
 
 class MainSolver_Save : public WithMainSolver_Save<StaticRect> {
@@ -1137,6 +1142,8 @@ private:
 	void LoadDragDrop();
 	TimeCallback timerDrop;
 	UVector<String> filesToDrop;
+	
+	Hydro tmp_hy;		// Just for loading and transferring to gen and bodies
 };
 
 class ArrayFields {
@@ -1145,7 +1152,7 @@ public:
 	virtual void Save() = 0;
 
 private:
-	virtual void InitArray() = 0;	
+	virtual void InitArray() = 0;
 	virtual bool ArrayUpdateCursor() = 0;
 	virtual void ArrayOnCursor() = 0;
 	virtual void ArrayClear() = 0;
@@ -1158,10 +1165,10 @@ protected:
 		if (array.GetCount() == 0)
 			InitArray();
 		array.Add();
-		array.SetCursor(array.GetCount()-1);	
+		array.SetCursor(array.GetCount()-1);
 		ArrayClear();
 		ArrayUpdateCursor();
-	}	
+	}
 	void ArrayOnDuplicate() {
 		ArrayCtrl &array = *parray;
 		if (array.GetCount() == 0) {
@@ -1210,7 +1217,7 @@ protected:
 				//ArrayUpdateCursor();
 				return;
 			}
-		} 
+		}
 		array.SetCursor(id);
 	}
 
@@ -1227,7 +1234,7 @@ public:
 private:
 	Mooring *pmooring = nullptr;
 	
-	virtual void InitArray();	
+	virtual void InitArray();
 	virtual bool ArrayUpdateCursor();
 	virtual void ArrayOnCursor();
 	virtual void ArrayClear();
@@ -1247,7 +1254,7 @@ public:
 private:
 	Mooring *pmooring = nullptr;
 	
-	virtual void InitArray();	
+	virtual void InitArray();
 	virtual bool ArrayUpdateCursor();
 	virtual void ArrayOnCursor();
 	virtual void ArrayClear();
@@ -1267,7 +1274,7 @@ public:
 private:
 	Mooring *pmooring = nullptr;
 	
-	virtual void InitArray();	
+	virtual void InitArray();
 	virtual bool ArrayUpdateCursor();
 	virtual void ArrayOnCursor();
 	virtual void ArrayClear();
@@ -1285,7 +1292,7 @@ public:
 private:
 	Mooring *pmooring = nullptr;
 	
-	virtual void InitArray();	
+	virtual void InitArray();
 	virtual bool ArrayUpdateCursor();
 	virtual void ArrayOnCursor();
 	virtual void ArrayClear();
@@ -1694,7 +1701,7 @@ private:
 	int ib = -1;
 	
 	UVector<int> ids;
-	UVector<Point3D> points;
+	UVector<Value3D> points;
 	Tensor<double, 4> A_pan;		// [Np][6][6][Nf]	Added mass
 	Tensor<double, 4> B_pan;		// [Np][6][6][Nf]	Radiation damping
 };
@@ -1790,9 +1797,9 @@ public:
 	MainABForce mainMD;
 	MainRAO mainRAO;
 	MainStateSpace mainStateSpace;
-	MainMatrixKA mainMatrixK, mainMatrixK2, mainMatrixKAdd;
+	MainMatrixKA mainMatrixK, mainMatrixKmoor;
 	MainMatrixKA mainMatrixA;
-	MainMatrixKA mainMatrixDlin, mainMatrixDquad;
+	MainMatrixKA mainMatrixDlin;
 	MainMatrixKA mainMatrixM;
 	MainSetupFOAMM mainSetupFOAMM;
 	MainQTF mainQTF;
@@ -1939,6 +1946,5 @@ void ArrayModel_Change(ArrayCtrl &array, int id, String codeStr, String title, S
 Main &Ma(Main *m = 0);
 void Status(String str = String(), int time = 6000);
 
-void InitGrid(GridCtrl &grid, GridEditors &ed);
 	
 #endif

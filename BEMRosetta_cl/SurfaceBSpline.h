@@ -8,7 +8,7 @@ public:
 	int nug, nvg;
 	int kug, kvg;
 	UVector<double> uKnots, vKnots;
-	UVector<Point3D> controlPoints;
+	UVector<Value3D> controlPoints;
 
 	BSplinePatch() {}
 	BSplinePatch(const BSplinePatch &patch, int)		{Copy(patch);}
@@ -43,19 +43,19 @@ public:
 	int GetUDegree() const {return kug - 1;}
 	int GetVDegree() const {return kvg - 1;}
 	
-	Point3D GetControlPoint(int i, int j) const {return controlPoints[j * GetNUBasis() + i];}
-	void SetControlPoint(int i, int j, const Point3D& pt) {controlPoints[j * GetNUBasis() + i] = pt;}
+	Value3D GetControlPoint(int i, int j) const {return controlPoints[j * GetNUBasis() + i];}
+	void SetControlPoint(int i, int j, const Value3D& pt) {controlPoints[j * GetNUBasis() + i] = pt;}
 	
-	static Point3D EvaluateSurface(const UVector<Point3D>& cpts, int nU, int nV,
+	static Value3D EvaluateSurface(const UVector<Value3D>& cpts, int nU, int nV,
                      const UVector<double>& uKnots, const UVector<double>& vKnots,
                      int p, int q, double u, double v);
                          
-	Point3D Evaluate(double u, double v) const {
+	Value3D Evaluate(double u, double v) const {
 		return EvaluateSurface(controlPoints, GetNUBasis(), GetNVBasis(),
 			uKnots, vKnots, GetUDegree(), GetVDegree(), u, v);
 	}
 	
-	void EvaluateDerivatives(double u, double v, Point3D& Su, Point3D& Sv) const;
+	void EvaluateDerivatives(double u, double v, Value3D& Su, Value3D& Sv) const;
 	double EvaluateAreaElement(double u, double v) const;
 	double ComputeArea(int order = 3) const;
 	
@@ -63,25 +63,25 @@ public:
 		for (auto& cp : controlPoints)
 			cp = cp.dot(scale);
 	}
-	void Scale(const Value3D& scale, const Point3D &c0) {
+	void Scale(const Value3D& scale, const Value3D &c0) {
 		for (auto& cp : controlPoints)
 			cp.Translate((cp - c0)*scale); 
 	}
 	
-	void Translate(const Point3D& offset) {
+	void Translate(const Value3D& offset) {
 		for (auto& cp : controlPoints)
 			cp.Translate(offset);
 	}
-	void Rotate(const Value3D& angle, const Point3D& c0, RotationOrder order = RotationOrder::XYZ) {
+	void Rotate(const Value3D& angle, const Value3D& c0, RotationOrder order = RotationOrder::XYZ) {
 		for (auto& cp : controlPoints)
 			cp.Rotate(angle, c0, order);
 	}
-	void TransRot(const Point3D& offset, const Value3D& angle, const Point3D& c0, RotationOrder order = RotationOrder::XYZ) {
+	void TransRot(const Value3D& offset, const Value3D& angle, const Value3D& c0, RotationOrder order = RotationOrder::XYZ) {
 		for (auto& cp : controlPoints)
 			cp.TransRot(offset, angle, c0, order);
 	}
 		
-	void GetBoundingBox(Point3D& mn, Point3D& mx) const;
+	void GetBoundingBox(Value3D& mn, Value3D& mx) const;
 	
 	void Jsonize(JsonIO &json) {
 		json
@@ -132,7 +132,7 @@ public:
 		for (auto& p : patches) 
 			p.Scale(scale);
 	}
-	void Scale(const Value3D& scale, const Point3D &c0) {
+	void Scale(const Value3D& scale, const Value3D &c0) {
 		for (auto& p : patches) 
 			p.Scale(scale, c0);
 	}
@@ -141,11 +141,11 @@ public:
 		for (auto& p : patches) 
 			p.Translate(offset);
 	}
-	void Rotate(const Value3D& angle, const Point3D& centre) {
+	void Rotate(const Value3D& angle, const Value3D& centre) {
 		for (auto& p : patches) 
 			p.Rotate(angle, centre);
 	}
-	void TransRot(const Value3D& offset, const Value3D& angle, const Point3D& centre) {
+	void TransRot(const Value3D& offset, const Value3D& angle, const Value3D& centre) {
 		for (auto& p : patches) 
 			p.TransRot(offset, angle, centre);
 	}
@@ -157,14 +157,14 @@ public:
 		return total;
 	}
 
-	void GetBoundingBox(Point3D& mn, Point3D& mx) const {
+	void GetBoundingBox(Value3D& mn, Value3D& mx) const {
 		if (patches.IsEmpty()) {
-			mn = mx = Point3D(); 
+			mn = mx = Value3D(); 
 			return; 
 		}
 		patches[0].GetBoundingBox(mn, mx);
 		for (int i = 1; i < patches.GetCount(); i++) {
-			Point3D pmin, pmax;
+			Value3D pmin, pmax;
 			patches[i].GetBoundingBox(pmin, pmax);
 			mn.x = min(mn.x, pmin.x); mx.x = max(mx.x, pmax.x);
 			mn.y = min(mn.y, pmin.y); mx.y = max(mx.y, pmax.y);

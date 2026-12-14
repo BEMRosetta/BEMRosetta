@@ -46,7 +46,7 @@ String Fast::Load(String file, Function <bool(String, int)> Status) {
 		if (!ret.IsEmpty())
 			return ret;
 		
-		dt.msh[0].dt.Dlin = fast.hydrodyn.GetMatrix("AddBLin", 6, 6);
+		dt.Dlin = fast.hydrodyn.GetMatrix("AddBLin", 6, 6);
 		
 		if (dt.Nb > 1)
 			return F(t_("FAST does not support more than one body in file '%s'"), file);	
@@ -510,7 +510,7 @@ String FASTBody::Load_Fst(UArray<Body> &mesh, String fileName) {
 		UVector<UVector<String>> sprops   = fst.hydrodyn.GetFASTArray("NPropSets");	
 		
 		if (!sjoints.IsEmpty() && !smembers.IsEmpty()) {
-			UVector<Point3D> joints(sjoints.size());
+			UVector<Value3D> joints(sjoints.size());
 			for (int i = 0; i < sjoints.size(); ++i) {
 				joints[i].x = ScanDouble(sjoints[i][1]);
 				joints[i].y = ScanDouble(sjoints[i][2]);
@@ -548,7 +548,7 @@ String FASTBody::Load_Fst(UArray<Body> &mesh, String fileName) {
 		UVector<UVector<String>> smasses  = fst.subdyn.GetFASTArray("NCmass");	
 		
 		if (!sjoints.IsEmpty() && !smembers.IsEmpty()) {
-			UVector<Point3D> joints(sjoints.size());
+			UVector<Value3D> joints(sjoints.size());
 			for (int i = 0; i < sjoints.size(); ++i) {
 				joints[i].x = ScanDouble(sjoints[i][1]);
 				joints[i].y = ScanDouble(sjoints[i][2]);
@@ -616,9 +616,9 @@ void MeshBody::SetLineTime(Body &b, int idtime) {
 	
 	b.dt.mesh.Clear();
 	for (UVector<FastOut::id3d> &lineIds : Bem().fast.mooringPointIds) {
-		UVector<Point3D> joints;
+		UVector<Value3D> joints;
 		for (int i = 0; i < lineIds.size(); i++)
-			joints << Point3D(Bem().fast.GetVal(idtime, lineIds[i].x), 
+			joints << Value3D(Bem().fast.GetVal(idtime, lineIds[i].x), 
 							  Bem().fast.GetVal(idtime, lineIds[i].y),
 							  Bem().fast.GetVal(idtime, lineIds[i].z));
 		b.dt.mesh.AddLine(joints);

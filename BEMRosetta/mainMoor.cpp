@@ -34,8 +34,8 @@ void MainMoor::Init() {
 	left.view.SetShowMesh(SurfaceView::SHOW_MESH_FACES);
 	left.view.SetBackgroundColor(::Color(220, 220, 230)).SetLineThickness(1);
 	left.view.SetShowColor(SurfaceView::SHOW_DARKER)
-		.SetLightDir(Point3D(1, 0, 1));
-	left.view.SetCentre(Point3D(0, 0, 0)).SetRotationXYZ();
+		.SetLightDir(Value3D(1, 0, 1));
+	left.view.SetCentre(Value3D(0, 0, 0)).SetRotationXYZ();
 	left.view.SetSort(false);		// No hidden items
 	
 	CtrlLayout(right);	

@@ -70,12 +70,6 @@ class BEMRosetta:
         self.libc._BMR_Mesh_Inertia_Set.argtypes = [ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_int)]
         self.libc._BMR_Mesh_Inertia_Set.restype = ctypes.c_bool
 
-        self.libc._BMR_Mesh_LinearDamping_Set.argtypes = [ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_int)]
-        self.libc._BMR_Mesh_LinearDamping_Set.restype = ctypes.c_bool
-
-        self.libc._BMR_Mesh_MooringStiffness_Set.argtypes = [ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_int)]
-        self.libc._BMR_Mesh_MooringStiffness_Set.restype = ctypes.c_bool
-
         self.libc._BMR_Mesh_Reset.argtypes = []
         self.libc._BMR_Mesh_Reset.restype = ctypes.c_bool
 
@@ -124,11 +118,17 @@ class BEMRosetta:
         self.libc._BMR_Mesh_VolumeEnvelope_Get.argtypes = [ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double)]
         self.libc._BMR_Mesh_VolumeEnvelope_Get.restype = ctypes.c_bool
 
+        self.libc._BMR_Mesh_PanelSize_Get.argtypes = []
+        self.libc._BMR_Mesh_PanelSize_Get.restype = ctypes.c_double
+
         self.libc._BMR_Mesh_Name_Set.argtypes = [ctypes.c_char_p]
         self.libc._BMR_Mesh_Name_Set.restype = ctypes.c_bool
 
         self.libc._BMR_Mesh_Name_Get.argtypes = []
         self.libc._BMR_Mesh_Name_Get.restype = ctypes.c_char_p
+
+        self.libc._BMR_Mesh_Rectangle.argtypes = [ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double]
+        self.libc._BMR_Mesh_Rectangle.restype = ctypes.c_int
 
         self.libc._BMR_Bem_Clear.argtypes = []
         self.libc._BMR_Bem_Clear.restype = None
@@ -243,6 +243,24 @@ class BEMRosetta:
 
         self.libc._BMR_Bem_Mesh_size.argtypes = []
         self.libc._BMR_Bem_Mesh_size.restype = ctypes.c_int
+
+        self.libc._BMR_Bem_StandingLid_Load.argtypes = [ctypes.c_int, ctypes.c_double, ctypes.c_double]
+        self.libc._BMR_Bem_StandingLid_Load.restype = ctypes.c_bool
+
+        self.libc._BMR_Bem_StandingLid_epsilon_Set.argtypes = [ctypes.c_double]
+        self.libc._BMR_Bem_StandingLid_epsilon_Set.restype = ctypes.c_bool
+
+        self.libc._BMR_Bem_MooringStiffness_Set.argtypes = [ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_int)]
+        self.libc._BMR_Bem_MooringStiffness_Set.restype = ctypes.c_bool
+
+        self.libc._BMR_Bem_MooringStiffnessBody_Set.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_int)]
+        self.libc._BMR_Bem_MooringStiffnessBody_Set.restype = ctypes.c_bool
+
+        self.libc._BMR_Bem_LinearDamping_Set.argtypes = [ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_int)]
+        self.libc._BMR_Bem_LinearDamping_Set.restype = ctypes.c_bool
+
+        self.libc._BMR_Bem_LinearDampingBody_Set.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_int)]
+        self.libc._BMR_Bem_LinearDampingBody_Set.restype = ctypes.c_bool
 
         self.libc._BMR_FAST_Load.argtypes = [ctypes.c_char_p]
         self.libc._BMR_FAST_Load.restype = ctypes.c_bool
@@ -373,8 +391,6 @@ class _Mesh:
         self.C0 = _MeshC0(self.libc, self._raise_if_error)
         self.Mass = _MeshMass(self.libc, self._raise_if_error)
         self.Inertia = _MeshInertia(self.libc, self._raise_if_error)
-        self.LinearDamping = _MeshLinearDamping(self.libc, self._raise_if_error)
-        self.MooringStiffness = _MeshMooringStiffness(self.libc, self._raise_if_error)
         self.Volume = _MeshVolume(self.libc, self._raise_if_error)
         self.UnderwaterVolume = _MeshUnderwaterVolume(self.libc, self._raise_if_error)
         self.Surface = _MeshSurface(self.libc, self._raise_if_error)
@@ -383,6 +399,7 @@ class _Mesh:
         self.HydrostaticStiffness = _MeshHydrostaticStiffness(self.libc, self._raise_if_error)
         self.NumPanels = _MeshNumPanels(self.libc, self._raise_if_error)
         self.VolumeEnvelope = _MeshVolumeEnvelope(self.libc, self._raise_if_error)
+        self.PanelSize = _MeshPanelSize(self.libc, self._raise_if_error)
         self.Name = _MeshName(self.libc, self._raise_if_error)
     def Clear(self):
         self.libc._BMR_Mesh_Clear()
@@ -448,6 +465,11 @@ class _Mesh:
         if mids.ndim != 1:
             raise ValueError('Function expects a 1D array')
         _ret = self.libc._BMR_Mesh_GetControlSurfaceIds(mids.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), mids.size, distance, ratio, quads, bottom, top)
+        self._raise_if_error()
+        return _ret
+
+    def Rectangle(self, fromx, fromy, fromz, width, height, size):
+        _ret = self.libc._BMR_Mesh_Rectangle(fromx, fromy, fromz, width, height, size)
         self._raise_if_error()
         return _ret
 
@@ -523,34 +545,6 @@ class _MeshInertia:
             raise ValueError('Function expects a 2D array')
         data = np.ascontiguousarray(data)
         _ret = self.libc._BMR_Mesh_Inertia_Set(data.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), (ctypes.c_int * 2)(*data.shape))
-        self._raise_if_error()
-        return _ret
-
-class _MeshLinearDamping:
-    def __init__(self, lib, raise_if_error):
-        self.libc = lib
-        self._raise_if_error = raise_if_error
-
-    def Set(self, data):
-        data = np.asarray(data, dtype=np.float64)
-        if data.ndim != 2:
-            raise ValueError('Function expects a 2D array')
-        data = np.ascontiguousarray(data)
-        _ret = self.libc._BMR_Mesh_LinearDamping_Set(data.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), (ctypes.c_int * 2)(*data.shape))
-        self._raise_if_error()
-        return _ret
-
-class _MeshMooringStiffness:
-    def __init__(self, lib, raise_if_error):
-        self.libc = lib
-        self._raise_if_error = raise_if_error
-
-    def Set(self, data):
-        data = np.asarray(data, dtype=np.float64)
-        if data.ndim != 2:
-            raise ValueError('Function expects a 2D array')
-        data = np.ascontiguousarray(data)
-        _ret = self.libc._BMR_Mesh_MooringStiffness_Set(data.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), (ctypes.c_int * 2)(*data.shape))
         self._raise_if_error()
         return _ret
 
@@ -674,6 +668,16 @@ class _MeshVolumeEnvelope:
         self._raise_if_error()
         return _ret, minx.value, maxx.value, miny.value, maxy.value, minz.value, maxz.value
 
+class _MeshPanelSize:
+    def __init__(self, lib, raise_if_error):
+        self.libc = lib
+        self._raise_if_error = raise_if_error
+
+    def Get(self):
+        _ret = self.libc._BMR_Mesh_PanelSize_Get()
+        self._raise_if_error()
+        return _ret
+
 class _MeshName:
     def __init__(self, lib, raise_if_error):
         self.libc = lib
@@ -710,6 +714,11 @@ class _Bem:
         self.Mesh = _BemMesh(self.libc, self._raise_if_error)
         self.Lid = _BemLid(self.libc, self._raise_if_error)
         self.ControlSurface = _BemControlSurface(self.libc, self._raise_if_error)
+        self.StandingLid = _BemStandingLid(self.libc, self._raise_if_error)
+        self.MooringStiffness = _BemMooringStiffness(self.libc, self._raise_if_error)
+        self.MooringStiffnessBody = _BemMooringStiffnessBody(self.libc, self._raise_if_error)
+        self.LinearDamping = _BemLinearDamping(self.libc, self._raise_if_error)
+        self.LinearDampingBody = _BemLinearDampingBody(self.libc, self._raise_if_error)
     def Clear(self):
         self.libc._BMR_Bem_Clear()
         self._raise_if_error()
@@ -999,6 +1008,83 @@ class _BemControlSurface:
 
     def Load(self, idBody, idMesh):
         _ret = self.libc._BMR_Bem_ControlSurface_Load(idBody, idMesh)
+        self._raise_if_error()
+        return _ret
+
+class _BemStandingLid:
+    def __init__(self, lib, raise_if_error):
+        self.libc = lib
+        self._raise_if_error = raise_if_error
+
+        self.epsilon = _BemStandingLidepsilon(self.libc, self._raise_if_error)
+    def Load(self, idMesh, epsilon, gap):
+        _ret = self.libc._BMR_Bem_StandingLid_Load(idMesh, epsilon, gap)
+        self._raise_if_error()
+        return _ret
+
+class _BemStandingLidepsilon:
+    def __init__(self, lib, raise_if_error):
+        self.libc = lib
+        self._raise_if_error = raise_if_error
+
+    def Set(self, epsilon):
+        _ret = self.libc._BMR_Bem_StandingLid_epsilon_Set(epsilon)
+        self._raise_if_error()
+        return _ret
+
+class _BemMooringStiffness:
+    def __init__(self, lib, raise_if_error):
+        self.libc = lib
+        self._raise_if_error = raise_if_error
+
+    def Set(self, data):
+        data = np.asarray(data, dtype=np.float64)
+        if data.ndim != 2:
+            raise ValueError('Function expects a 2D array')
+        data = np.ascontiguousarray(data)
+        _ret = self.libc._BMR_Bem_MooringStiffness_Set(data.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), (ctypes.c_int * 2)(*data.shape))
+        self._raise_if_error()
+        return _ret
+
+class _BemMooringStiffnessBody:
+    def __init__(self, lib, raise_if_error):
+        self.libc = lib
+        self._raise_if_error = raise_if_error
+
+    def Set(self, ib, data):
+        data = np.asarray(data, dtype=np.float64)
+        if data.ndim != 2:
+            raise ValueError('Function expects a 2D array')
+        data = np.ascontiguousarray(data)
+        _ret = self.libc._BMR_Bem_MooringStiffnessBody_Set(ib, data.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), (ctypes.c_int * 2)(*data.shape))
+        self._raise_if_error()
+        return _ret
+
+class _BemLinearDamping:
+    def __init__(self, lib, raise_if_error):
+        self.libc = lib
+        self._raise_if_error = raise_if_error
+
+    def Set(self, data):
+        data = np.asarray(data, dtype=np.float64)
+        if data.ndim != 2:
+            raise ValueError('Function expects a 2D array')
+        data = np.ascontiguousarray(data)
+        _ret = self.libc._BMR_Bem_LinearDamping_Set(data.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), (ctypes.c_int * 2)(*data.shape))
+        self._raise_if_error()
+        return _ret
+
+class _BemLinearDampingBody:
+    def __init__(self, lib, raise_if_error):
+        self.libc = lib
+        self._raise_if_error = raise_if_error
+
+    def Set(self, ib, data):
+        data = np.asarray(data, dtype=np.float64)
+        if data.ndim != 2:
+            raise ValueError('Function expects a 2D array')
+        data = np.ascontiguousarray(data)
+        _ret = self.libc._BMR_Bem_LinearDampingBody_Set(ib, data.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), (ctypes.c_int * 2)(*data.shape))
         self._raise_if_error()
         return _ret
 

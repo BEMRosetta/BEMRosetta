@@ -93,13 +93,13 @@ static bool ReadPointf(XmlNode &node, const String &tag, Pointf &ret) {
     return !IsNull(ret);
 }
 
-static bool ReadPoint3D(XmlNode &node, const String &tag, Point3D &ret) {
+static bool ReadValue3D(XmlNode &node, const String &tag, Value3D &ret) {
 	const XmlNode &child = node(tag);
 	if (child.GetCount() <= 0) 
 		return false;
     UVector<String> t = Split(Trim(child.GatherText()), ',');
     if(t.GetCount() >= 3)
-        ret = Point3D(ScanDouble(t[0]), ScanDouble(t[1]), ScanDouble(t[2]));
+        ret = Value3D(ScanDouble(t[0]), ScanDouble(t[1]), ScanDouble(t[2]));
     return !IsNull(ret);
 }
 
@@ -282,7 +282,7 @@ void DiffracData::LoadXML(const String &xml) {
 							ReadInt(grid, "NrOfPointsX", gr.Nx);
 							ReadInt(grid, "NrOfPointsY", gr.Ny);
 							ReadInt(grid, "NrOfPointsZ", gr.Nz);
-							ReadPoint3D(grid, "origin", gr.origin);
+							ReadValue3D(grid, "origin", gr.origin);
 							ReadDouble(grid, "spacing_x", gr.sx);
 							ReadDouble(grid, "spacing_y", gr.sy);
 							ReadDouble(grid, "spacing_z", gr.sz);
@@ -315,7 +315,7 @@ void DiffracData::LoadXML(const String &xml) {
 			ReadString(body, "name", b.name);
 			XmlNode &position = body("position");
 			if (position.GetCount()) {
-				ReadPoint3D(position, "translation", b.translation);
+				ReadValue3D(position, "translation", b.translation);
 				ReadDouble(position, "rotation", b.rotation);	
 			}			
 			XmlNode &massElements = body("massElements");
@@ -323,7 +323,7 @@ void DiffracData::LoadXML(const String &xml) {
 				XmlNode &massElement = massElements.At(im);	
 				if (massElement.GetCount()) {
 					DiffracData::Body::MassElement &m = b.massElements.Add();				
-					ReadPoint3D(massElement, "COGwrtKeel", m.COGwrtKeel);
+					ReadValue3D(massElement, "COGwrtKeel", m.COGwrtKeel);
 					ReadDouble(massElement, "mass", m.mass);		
 					ReadDouble(massElement, "rollRadiusGyr", m.rollRadiusGyr);
 					ReadDouble(massElement, "pitchRadiusGyr", m.pitchRadiusGyr);
@@ -363,7 +363,7 @@ static String ToText(const Pointf &d) {
 	return F("%s,%s", ToText(d.x), ToText(d.y));
 }
 
-static String ToText(const Point3D &d) {
+static String ToText(const Value3D &d) {
 	return F("%s,%s,%s", ToText(d.x), ToText(d.y), ToText(d.z));
 }
 
@@ -741,11 +741,10 @@ String Diffrac::LoadCase(String file) {
 				for (int col = 0; col < 6*dt.Nb; ++col)
 					d(row, col) = f.GetDouble(col);
 			}
-			for (int ib = 0; ib < dt.Nb; ++ib)
-				dt.msh[ib].dt.Cadd = d.block(6*ib, 6*ib, 6, 6);
+			dt.Cmoor = d;
 		}
 		if (!data.parDBRESP.dampingMatrix.fileName.IsEmpty()) {
-			MatrixXd d(6*dt.Nb, 6*dt.Nb);
+			dt.Dlin.resize(6*dt.Nb, 6*dt.Nb);
 			FileInLine in(folder / data.parDBRESP.dampingMatrix.fileName);
 			if (!in.IsOpen())
 				return F(t_("Imposssible to open damping matrix file %s"), data.parDBRESP.dampingMatrix.fileName);
@@ -756,10 +755,8 @@ String Diffrac::LoadCase(String file) {
 			for (int row = 0; row < 6*dt.Nb; ++row) {
 				f.GetLine();
 				for (int col = 0; col < 6*dt.Nb; ++col)
-					d(row, col) = f.GetDouble(col);
+					dt.Dlin(row, col) = f.GetDouble(col);
 			}
-			for (int ib = 0; ib < dt.Nb; ++ib)
-				dt.msh[ib].dt.Dlin = d.block(6*ib, 6*ib, 6, 6);
 		}
 	} catch (Exc e) {
 		return e;
@@ -792,26 +789,14 @@ void Diffrac::SaveCase(String folder, int numThreads, bool withPotentials, bool 
 	} else
 		data.parDIFFRAC.irregFreqSuppression = "NONE";
 	
-	bool thereIsStiffness = false;
-	for (int ib = 0; ib < dt.Nb; ++ib) {
-		if (dt.msh[ib].dt.Cadd.size() == 36 || dt.msh[ib].dt.Cmoor.size() == 36) {
-			thereIsStiffness = true;
-			break;
-		}
-	}
-	if (thereIsStiffness) {
+	if (IsLoadedCmoor()) {
 		FileOut fs(folder / "springMatrix.txt");
 		if (!fs.IsOpen())
 			throw Exc("Cannot save springMatrix.txt");
 		for (int row = 0; row < 6*dt.Nb; ++row) {
-			int ib = row/6;
 			for (int col = 0; col < 6*dt.Nb; ++col) {
-				if (row >= 6*ib && row < 6*(ib+1) && col >= 6*ib && col < 6*(ib+1)) {
-					double val = 0;
-					if (dt.msh[ib].dt.Cadd.size() == 36)
-						val = dt.msh[ib].dt.Cadd(row - ib*6, col - ib*6);
-					if (dt.msh[ib].dt.Cmoor.size() == 36)
-						val +=dt.msh[ib].dt.Cmoor(row - ib*6, col - ib*6);
+				if (!IsNull(dt.Cmoor(row, col))) {
+					double val = Cmoor_dim(row, col);
 					fs << val << " ";
 				} else
 					fs << "0 ";
@@ -820,25 +805,14 @@ void Diffrac::SaveCase(String folder, int numThreads, bool withPotentials, bool 
 		}
 		data.parDBRESP.springMatrix.fileName = "springMatrix.txt";
 	}
-	bool thereIsDamping = false;
-	for (int ib = 0; ib < dt.Nb; ++ib) {
-		if (dt.msh[ib].dt.Dlin.size() == 36) {
-			thereIsDamping = true;
-			break;
-		}
-	}
-	if (thereIsDamping) {
+	if (IsLoadedDlin()) {
 		FileOut fs(folder / "dampingMatrix.txt");
 		if (!fs.IsOpen())
 			throw Exc("Cannot save dampingMatrix.txt");
 		for (int row = 0; row < 6*dt.Nb; ++row) {
 			int ib = row/6;
-			for (int col = 0; col < 6*dt.Nb; ++col) {
-				if (dt.msh[ib].dt.Dlin.size() == 36 && row >= 6*ib && row < 6*(ib+1) && col >= 6*ib && col < 6*(ib+1))
-					fs << dt.msh[ib].dt.Dlin(row - ib*6, col - ib*6) << " ";
-				else
-					fs << "0 ";
-			}
+			for (int col = 0; col < 6*dt.Nb; ++col)
+				fs << dt.Dlin(row, col) << " ";
 			fs << "\n";
 		}
 		data.parDBRESP.dampingMatrix.fileName = "dampingMatrix.txt";

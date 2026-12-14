@@ -61,7 +61,7 @@ String Aqwa::Load(String file, Function <bool(String, int)> Status, bool onlyCas
 				BEM::Print(F(": ** MQT file ") + t_("Not found") + "**");
 		}
 		
-		if ((IsNull(dt.Nh) || dt.Nh <= 0) && dt.qhead.size() == 0)
+		if (dt.Nb == 0 /*(IsNull(dt.Nh) || dt.Nh <= 0) && dt.qhead.size() == 0*/)
 			return t_("No data found");
 		
 		for (int ib = 0; ib < dt.Nb; ++ib)					// Translates all bodies phase to 0,0
@@ -409,8 +409,14 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 				if (f.GetLine()[0] == '1')
 					break;
 				int ib = f.GetInt(1) - 1;
+				if (ib >= dt.Nb) {
+					dt.Nb = ib+1;
+					nodeIDs.SetCount(dt.Nb);
+					panelIDs.SetCount(dt.Nb);
+					dt.msh.SetCount(dt.Nb);
+				}
 				nodeIDs[ib] << f.GetInt(2);		// Node number
-				Point3D &p = dt.msh[ib].dt.mesh.nodes.Add();
+				Value3D &p = dt.msh[ib].dt.mesh.nodes.Add();
 				p.x = f.GetDouble(3)*factorLength;
 				p.y = f.GetDouble(4)*factorLength;
 				p.z = f.GetDouble(5)*factorLength;
@@ -466,8 +472,7 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 				}
 			} 
 		} else if ((pos = line.FindAfter("M O O R I N G   S T I F F N E S S   F O R   S T R U C T U R E")) >= 0) {			// LIBRIUM
-			for (int ib = 0; ib < dt.Nb; ++ib) 
-				dt.msh[ib].dt.Cmoor.setConstant(6, 6, 0);
+			dt.Cmoor.setZero(6*dt.Nb, 6*dt.Nb);
 			
 			int iib = ScanInt(line.Mid(pos));
 			if (iib < 1 || iib > dt.Nb)
@@ -477,7 +482,7 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 			for (int idof = 0; idof < 6; ++idof) {
 				f.GetLine();
 				for (int jdof = 0; jdof < 6; ++jdof) 
-					dt.msh[iib].dt.Cmoor(idof, jdof) = f.GetDouble(jdof + 1)*factorMass;
+					dt.Cmoor(6*iib + idof, 6*iib + jdof) = f.GetDouble(jdof + 1)*factorMass;
 				f.GetLine(); 
 			}
 		} else if ((pos = line.FindAfter("H Y D R O S T A T I C   S T I F F N E S S   O F   S T R U C T U R E")) >= 0) {	// LIBRIUM	
@@ -498,7 +503,7 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 		for (int ib = 0; ib < dt.Nb; ++ib)
 			dt.msh[ib].dt.SetCode(Body::AQWA_LIS);
 			
-	int ib;	
+	int ib = Null;	
 	
 	while(!in.IsEof()) {
 		line = TrimBoth(in.GetLine());
@@ -578,18 +583,18 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 		} else if (line.StartsWith("SSTF")) {
 			f.LoadFields(line, {0, 4, 9, 14, 24, 34, 44, 54, 64, 74});
 			int ibsstf = f.GetInt(1) - 1;
-			if (dt.msh[ibsstf].dt.Cadd.size() == 0)
-				dt.msh[ibsstf].dt.Cadd.setConstant(6, 6, 0);
+			if (!IsLoadedCmoor())
+				dt.Cmoor.setZero(6*dt.Nb, 6*dt.Nb);
 			int idf1 = f.GetInt(2);
 			for (int idf2 = 0; idf2 < 6; ++idf2)
-				dt.msh[ibsstf].dt.Cadd(idf1-1, idf2) = f.GetDouble(idf2+3);
+				dt.Cmoor(6*ibsstf + idf1-1, 6*ibsstf + idf2) = f.GetDouble(idf2+3);
 		} else if (line.StartsWith("FIDP")) {
 			f.LoadFields(line, {0, 4, 9, 14, 24, 34, 44, 54, 64, 74});
-			if (dt.msh[ibsstf].dt.Dlin.size() == 0)
-				dt.msh[ibsstf].dt.Dlin.setConstant(6, 6, 0);
+			if (!IsLoadedDlin())
+				dt.Dlin.setZero(6*dt.Nb, 6*dt.Nb);
 			int idf1 = f.GetInt(2);
 			for (int idf2 = 0; idf2 < 6; ++idf2)
-				dt.msh[ibsstf].dt.Dlin(idf1-1, idf2) = f.GetDouble(idf2+3);
+				dt.Dlin(6*ibsstf + idf1-1, 6*ibsstf + idf2) = f.GetDouble(idf2+3);
 		}
 	}
 	
@@ -714,13 +719,13 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 			if (iib < 1 || iib > dt.Nb)
 				throw Exc(in.Str() + "\n"  + t_("Bad body id"));
 			iib--;
-			if (dt.msh[iib].dt.Cadd.size() == 0)
-				dt.msh[iib].dt.Cadd = Eigen::MatrixXd::Zero(6, 6);
+			if (!IsLoadedCmoor())
+				dt.Cmoor.setZero(6*dt.Nb, 6*dt.Nb);
 			in.GetLine(4);
 			for (int idof = 0; idof < 6; ++idof) {
 				f.GetLine();
 				for (int jdof = 0; jdof < 6; ++jdof) 
-					dt.msh[iib].dt.Cadd(idof, jdof) = f.GetDouble(jdof + 1)*factorMass;
+					dt.Cmoor(6*iib + idof, 6*iib + jdof) = f.GetDouble(jdof + 1)*factorMass;
 				f.GetLine(); 
 			}
 		} else if ((pos = line.FindAfter("S T R U C T U R E")) >= 0) {
@@ -949,13 +954,13 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 				}
 			}
 		} else if (Trim(line) == "FREQUENCY INDEPENDENT DAMPING") {
-			if (dt.msh[ib].dt.Dlin.size() == 0)
-				dt.msh[ib].dt.Dlin = Eigen::MatrixXd::Zero(6, 6);
+			if (!IsLoadedDlin())
+				dt.Dlin.setZero(6*dt.Nb, 6*dt.Nb);
 			in.GetLine(6);
 			for (int idof = 0; idof < 6; ++idof) {
 				f.GetLine();
 				for (int jdof = 0; jdof < 6; ++jdof) 
-					dt.msh[ib].dt.Dlin(idof, jdof) = f.GetDouble(jdof + 1)*factorMass;
+					dt.Dlin(6*ib + idof, 6*ib + jdof) = f.GetDouble(jdof + 1)*factorMass;
 				f.GetLine(); 
 			}
 		} else if (line.Find("W A V E - D R I F T   L O A D S ") >= 0) {
@@ -1035,7 +1040,7 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 		// Removes mooring, Morison and other points unrelated with panels
 		dt.symX = dt.symY = false;
 		for (Body &m : dt.msh) {
-			if (IsNull(m.dt.Vo) && !IsNull(bouyancyForce[ib]))
+			if (IsNull(m.dt.Vo) && !IsNull(ib) && !IsNull(bouyancyForce[ib]))
 				m.dt.Vo = bouyancyForce[ib]/dt.rho/dt.g;
 			
 			m.dt.mesh.GetPanelParams();
@@ -1043,7 +1048,7 @@ bool Aqwa::Load_LIS(double &factorMass, Function <bool(String, int)> Status) {
 			
 			m.dt.under.CutZ(m.dt.mesh, -1);
 			m.dt.under.GetVolume();
-			Point3D cb = m.dt.under.GetCentreOfBuoyancy();
+			Value3D cb = m.dt.under.GetCentreOfBuoyancy();
 			if (!IsNull(m.dt.cb)) {								// Guess the symmetries...
 				if (abs(m.dt.cb.x) < 0.001 && abs(cb.x) > 0.001)// ...comparing real cb vs the obtained through the mesh
 					dt.symX = true;
@@ -1716,9 +1721,6 @@ String FastOut::Load_LIS(String file) {
 
 void Aqwa::SaveCaseDat(String folder, int numThreads, bool withPotentials, bool x0z, bool y0z, 
 		bool irregular, bool autoIrregular, int qtfType) const {
-	//if (irregular && !autoIrregular)
-	//	throw Exc(t_("AQWA irregular frequencies removal through user supplied lid is not supported. Try with automatic mesh generation"));
-	
 	if (qtfType%7 == 7 || qtfType%7 == 8)
 		throw Exc(t_("AQWA only supports pressure integration QTF calculation"));
 				
@@ -1751,12 +1753,28 @@ void Aqwa::SaveCaseDat(String folder, int numThreads, bool withPotentials, bool 
 			}
 		}
 	}
+	Body standinglid;
+	if (!dt.standinglid.IsEmpty()) {
+		standinglid = clone(dt.standinglid);
+		if (x0z) {			// Assures that even with symmetry, no triangle is in the lid
+			Surface nlid;			
+			nlid.CutY(standinglid.dt.mesh);
+			nlid.DeployYSymmetry();
+			standinglid.dt.mesh = pick(nlid);				
+		}
+		if (y0z) {			// Assures that even with symmetry, no triangle is in the lid
+			Surface nlid;			
+			nlid.CutX(standinglid.dt.mesh);
+			nlid.DeployYSymmetry();
+			standinglid.dt.mesh = pick(nlid);				
+		}
+	}
 	
 	int nNodes, nPanels;
 	UVector<String> files;
 	files << file;
-	Body::SaveAs(msh, files, Body::AQWA_DAT, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z, nNodes, nPanels,
-		dt.w, dt.head, irregular, autoIrregular, qtfType, withPotentials, dt.h, numThreads);
+	Body::SaveAsHy(*this, msh, files, Body::AQWA_DAT, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z, nNodes, nPanels,
+		dt.w, dt.head, standinglid, dt.epsilon, dt.gap, irregular, autoIrregular, qtfType, withPotentials, dt.h, numThreads);
 	
 	String fileBat = folder / "Aqwa.bat";
 	FileOut bat(fileBat);

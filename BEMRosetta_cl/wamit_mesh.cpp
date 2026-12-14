@@ -54,7 +54,7 @@ String WamitBody::Load_dat(UArray<Body> &mesh, String fileName) {
 					double y = f.GetDouble(1);	
 					double z = f.GetDouble(2);	
 						
-					Point3D &node = msh.dt.mesh.nodes.Add();
+					Value3D &node = msh.dt.mesh.nodes.Add();
 					node.x = x;
 					node.y = y;
 					node.z = z;
@@ -79,7 +79,7 @@ String WamitBody::Load_dat(UArray<Body> &mesh, String fileName) {
 				double y = f.GetDouble(1);	
 				double z = f.GetDouble(2);	
 					
-				Point3D &node = msh.dt.mesh.nodes.Add();
+				Value3D &node = msh.dt.mesh.nodes.Add();
 				node.x = x;
 				node.y = y;
 				node.z = z;
@@ -245,7 +245,7 @@ String WamitBody::Load_gdf(UArray<Body> &_mesh, String fileName, bool &y0z, bool
 					
 					bool found = false;
 					for (int iin = 0; iin < mesh.nodes.size(); ++iin) {
-						Point3D &node = mesh.nodes[iin];
+						Value3D &node = mesh.nodes[iin];
 						if (x == node.x && y == node.y && z == node.z) {
 							ids[i] = iin;
 							found = true;
@@ -253,7 +253,7 @@ String WamitBody::Load_gdf(UArray<Body> &_mesh, String fileName, bool &y0z, bool
 						}
 					}
 					if (!found) {
-						Point3D &node = mesh.nodes.Add();
+						Value3D &node = mesh.nodes.Add();
 						node.x = x;
 						node.y = y;
 						node.z = z;
@@ -308,7 +308,7 @@ String WamitBody::Load_gdf(UArray<Body> &_mesh, String fileName, bool &y0z, bool
 					double x = f.GetDouble(0);
 					double y = f.GetDouble(1);
 					double z = f.GetDouble(2);
-					patch.controlPoints[j] = Point3D(x, y, z);
+					patch.controlPoints[j] = Value3D(x, y, z);
 				}
 				spline.Add(pick(patch));
 				
@@ -334,7 +334,7 @@ void WamitBody::Save_gdf(String fileName, const Surface &surf, double g, bool y0
 		throw Exc(F("Impossible to open '%s'", fileName));	
 	
 	const UVector<Panel> &panels = surf.panels;
-	const UVector<Point3D> &nodes = surf.nodes;
+	const UVector<Value3D> &nodes = surf.nodes;
 	
 	out << "BEMRosetta GDF mesh file export\n";
 	if (!iscsf)
@@ -346,7 +346,7 @@ void WamitBody::Save_gdf(String fileName, const Surface &surf, double g, bool y0
 	for (int ip = 0; ip < panels.size(); ++ip) {
 		for (int i = 0; i < 4; ++i) {
 			int id = panels[ip].id[i];
-			const Point3D &p = nodes[id]; 
+			const Value3D &p = nodes[id]; 
 			out << F("  % 014.7E   %0 14.7E   % 014.7E\n", p.x, p.y, p.z);
 		}
 	}	 
@@ -410,7 +410,7 @@ String WamitBody::Load_fdf(UArray<Body> &_mesh, String fileName) {
 			Panel &p = mesh.panels.Add();
 			
 			for (int i = 0; i < 4; ++i) {
-				Point3D point(x[i], y[i], 0);
+				Value3D point(x[i], y[i], 0);
 				int in;
 				for (in = 0; in < mesh.nodes.size(); ++in) {
 					if (mesh.nodes[in] == point)

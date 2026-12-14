@@ -617,12 +617,12 @@ void FastOut::AfterLoad() {
 	idaz    = GetParameterX("Azimuth");	
 	idnacyaw = GetParameterX("NacYaw");
 	
-	UVector<Point3D> ppp;
+	UVector<Value3D> ppp;
 	if (Min(idPos) >= 0) {
 		ppp.SetCount(GetNumData());
 		aff.SetCount(GetNumData());
 		for (int it = 0; it < GetNumData(); ++it) {
-			ppp[it] = Point3D(GetVal(it, idsurge), GetVal(it, idsway), GetVal(it, idheave));
+			ppp[it] = Value3D(GetVal(it, idsurge), GetVal(it, idsway), GetVal(it, idheave));
 			aff[it] = GetTransform000(ppp[it], 
 									  Value3D(ToRad(GetVal(it, idroll)), ToRad(GetVal(it, idpitch)), ToRad(GetVal(it, idyaw))));
 		}
@@ -677,7 +677,7 @@ void FastOut::AfterLoad() {
 					double ptfmCOByt = cas.hydrodyn.GetDouble("PtfmCOByt");
 					int idd = FindParam("CF");
 					if (idd < 0)
-						pointParams << PointParam("CF", Point3D(ptfmCOBxt, ptfmCOByt, 0), this);
+						pointParams << PointParam("CF", Value3D(ptfmCOBxt, ptfmCOByt, 0), this);
 				}
 			} catch(...) {
 			}
@@ -781,7 +781,7 @@ void FastOut::AfterLoad() {
 		if (aff.size() > 0) {
 			for (int i = 0; i < pointParams.size(); ++i) {
 				int idd = pointParams[i].id;
-				Point3D p = pointParams[i].Calc(idt);
+				Value3D p = pointParams[i].Calc(idt);
 				int iip = 0;
 				for (int ip = 0; ip < 3; ++ip)
 					dataOut[idd + iip++][idt] = p[ip];

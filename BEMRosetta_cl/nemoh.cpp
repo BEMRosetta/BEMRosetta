@@ -190,7 +190,7 @@ bool Nemoh::Load_Cal(String fileName) {
 		if (ndof < 0 || ndof > 6)
 			throw Exc(in.Str() + "\n"  + F(t_("Incorrect DOF number %s in body %d"), f.GetText(0), ib+1));
 		body.dt.dof.Set(0, false, 6);
-		Point3D c0_trans = Null, c0_rot = Null, c0;
+		Value3D c0_trans = Null, c0_rot = Null, c0;
 		for (int idf = 0; idf < /*body.*/ndof; ++idf) {
 			f.GetLine();
 			int type = f.GetInt(0);
@@ -626,7 +626,7 @@ void Nemoh::SaveFolder0(String folderBase, bool bin, int numCases, bool deleteFo
 	}
 }
 
-void Nemoh::Save_Body_cal(String folder, int ib, String meshFile, const Body &_mesh, bool x0z, const Point3D &cg, 
+void Nemoh::Save_Body_cal(String folder, int ib, String meshFile, const Body &_mesh, bool x0z, const Value3D &cg, 
 						double rho, double g, const UArray<Body> &_lids) const {
 	String title = ForceExtSafer(GetFileTitle(meshFile), ".pmsh");
 	title = RemoveAccents(title);
@@ -948,6 +948,7 @@ bool Nemoh::Load_KH(String folder) {
 }
 
 bool Nemoh::Load_Km(String folder) {
+	dt.Cmoor.setZero(6*dt.Nb, 6*dt.Nb);
 	for (int ib = 0; ib < dt.Nb; ++ib) {
 	    String fileKm;
 		if (dt.Nb == 1) 
@@ -955,8 +956,10 @@ bool Nemoh::Load_Km(String folder) {
 		else 
 			fileKm = folder / "mechanics" / F("Km_%d.dat", ib);
 	    
-	    if (!Load_6x6(dt.msh[ib].dt.Cadd, fileKm))
-	        return false;	        
+	    MatrixXd m;
+	    if (!Load_6x6(m, fileKm))
+	        return false;	  
+	    dt.Cmoor.block<6, 6>(6*ib, 6*ib) = m;
 	}
 	return true;
 }
@@ -976,6 +979,7 @@ bool Nemoh::Load_Inertia(String folder) {
 }
 
 bool Nemoh::Load_LinearDamping(String folder) {
+	dt.Dlin.setZero(6*dt.Nb, 6*dt.Nb);
 	for (int ib = 0; ib < dt.Nb; ++ib) {
 	    String file;
 		if (dt.Nb == 1) 
@@ -986,7 +990,7 @@ bool Nemoh::Load_LinearDamping(String folder) {
 	    MatrixXd m;
 	    if (!Load_6x6(m, file))
 	        return false;
-	    dt.msh[ib].dt.Dlin = m;	        
+	    dt.Dlin.block<6, 6>(6*ib, 6*ib) = m;      
 	}
 	return true;
 }
@@ -1145,13 +1149,7 @@ bool Nemoh::Save_Km(String folder) const {
 		else 
 			file = folder / "mechanics" / F("Km_%d.dat", ib);
 	    
-	    MatrixXd C = MatrixXd::Zero(6, 6);
-	    if (dt.msh[ib].dt.Cadd.size() == 36)
-	        C = dt.msh[ib].dt.Cadd;
-	    if (dt.msh[ib].dt.Cmoor.size() == 36)
-	        C += dt.msh[ib].dt.Cmoor;
-	    
-	    if (!Save_6x6(C, file))
+	    if (!Save_6x6(dt.Cmoor.block<6, 6>(6*ib, 6*ib), file))
 	        return false;
 	}
 	return true;
@@ -1179,7 +1177,7 @@ bool Nemoh::Save_LinearDamping(String folder) const {
 		else 
 			file = folder / "mechanics" / F("Badd_%d.dat", ib);
 	    
-	    if (!Save_6x6(dt.msh[ib].dt.Dlin, file))
+	    if (!Save_6x6(dt.Dlin.block<6, 6>(6*ib, 6*ib), file))
 	        return false;
 	}
 	return true;

@@ -180,7 +180,7 @@ Value MainViewDataEach::DataSourceNodes::Format(const Value& q) const {
 	if (origMovedUnder == 1 && pmesh->dt.under.nodes.size() <= iq)
 		return Null;
 	
-	const Point3D &p = origMovedUnder == 0 ? pmesh->dt.mesh.nodes[iq] : pmesh->dt.under.nodes[iq];
+	const Value3D &p = origMovedUnder == 0 ? pmesh->dt.mesh.nodes[iq] : pmesh->dt.under.nodes[iq];
 	if (xyz == -1)
 		return iq + 1;		// id
 	else if (xyz == 0)

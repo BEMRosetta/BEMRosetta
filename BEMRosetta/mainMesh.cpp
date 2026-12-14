@@ -534,10 +534,10 @@ void MainBody::Init() {
 	mainM.label.SetText(t_("Inertia Matrices"));
 	mainM.opMassBuoy.Hide();
 	
-	mainStiffness2.Init(Hydro::MAT_KMOOR);
-	mainTab.Add(mainStiffness2.SizePos(), t_("Mooring Stiffness")).Disable();
-	mainStiffness2.label.SetText(t_("Mooring Stiffness Matrices"));
-	mainStiffness2.opMassBuoy.Hide();
+	mainStiffnessMoor.Init(Hydro::MAT_KMOOR);
+	mainTab.Add(mainStiffnessMoor.SizePos(), t_("Mooring Stiffness")).Disable();
+	mainStiffnessMoor.label.SetText(t_("Mooring Stiffness Matrices"));
+	mainStiffnessMoor.opMassBuoy.Hide();
 	
 	mainGZ.Init();
 	mainTab.Add(mainGZ.SizePos(), t_("Stability GZ")).Disable();
@@ -558,10 +558,10 @@ void MainBody::Init() {
 			plot = false;
 			move = true;
 			mainStiffness.Load(Bem().surfs, idxs, true);
-		} else if (mainTab.IsAt(mainStiffness2)) {
+		} else if (mainTab.IsAt(mainStiffnessMoor)) {
 			plot = false;
 			move = true;
-			mainStiffness2.Load(Bem().surfs, idxs, true);
+			mainStiffnessMoor.Load(Bem().surfs, idxs, true);
 		} else if (mainTab.IsAt(mainGZ)) 
 			stability = true;
 		else 
@@ -607,7 +607,7 @@ void MainBody::Init() {
 		
 		mainTab.GetItem(mainTab.Find(mainStiffness)).Enable(mainStiffness.Load(Bem().surfs, ArrayModel_IndexsBody(listLoaded), true));
 		mainTab.GetItem(mainTab.Find(mainM)).Enable(mainM.Load(Bem().surfs, ArrayModel_IndexsBody(listLoaded), false));
-		mainTab.GetItem(mainTab.Find(mainStiffness2)).Enable(mainStiffness2.Load(Bem().surfs, ArrayModel_IndexsBody(listLoaded), true));
+		mainTab.GetItem(mainTab.Find(mainStiffnessMoor)).Enable(mainStiffnessMoor.Load(Bem().surfs, ArrayModel_IndexsBody(listLoaded), true));
 		mainTab.GetItem(mainTab.Find(mainGZ)).Enable(Bem().surfs.size() > 0);
 	};
 	mainTab.WhenSet();
@@ -1397,15 +1397,15 @@ void MainBody::OnUpdate(Action action/*, bool fromMenuProcess*/) {
 			} else
 				Ma().Status(F(t_("Model rotated %f, %f, %f around %f, %f, %f"), a_x, a_y, a_z, x_0, y_0, z_0));
 		} else if (action == NONE) {
-			Point3D ncg(x_g, y_g, z_g);
+			Value3D ncg(x_g, y_g, z_g);
 			if (msh.dt.cg != ncg) {
 				msh.dt.cg.Set(x_g, y_g, z_g);
 				msh.dt.cg0 = clone(msh.dt.cg);
 				BEM::PrintError(t_("Warning: Changing the position of the cg may have altered the inertia matrix."));
 			}
-			Point3D nc0(x_0, y_0, z_0);
+			Value3D nc0(x_0, y_0, z_0);
 			if (msh.dt.c0 != nc0) {
-				Surface::TranslateInertia66(msh.dt.M, Point3D(x_g, y_g, z_g), msh.dt.c0, nc0);
+				Surface::TranslateInertia66(msh.dt.M, Value3D(x_g, y_g, z_g), msh.dt.c0, nc0);
 				msh.dt.c0.Set(nc0);
 			}
 		}
@@ -1428,7 +1428,7 @@ void MainBody::OnUpdate(Action action/*, bool fromMenuProcess*/) {
 void MainBody::UpdateLast(int id) {
 	mainTab.GetItem(mainTab.Find(mainStiffness)).Enable(mainStiffness.Load(Bem().surfs, ArrayModel_IndexsBody(listLoaded), true));
 	mainTab.GetItem(mainTab.Find(mainM)).Enable(mainM.Load(Bem().surfs, ArrayModel_IndexsBody(listLoaded), false));
-	mainTab.GetItem(mainTab.Find(mainStiffness2)).Enable(mainStiffness2.Load(Bem().surfs, ArrayModel_IndexsBody(listLoaded), true));
+	mainTab.GetItem(mainTab.Find(mainStiffnessMoor)).Enable(mainStiffnessMoor.Load(Bem().surfs, ArrayModel_IndexsBody(listLoaded), true));
 	mainTab.GetItem(mainTab.Find(mainGZ)).Enable(Bem().surfs.size() > 0);
 
 	mainSummary.Report(Bem().surfs, id);
@@ -2615,8 +2615,8 @@ void MainView::RenderRefresh(MainBody &mainBody) {
  
 	surf.SetBackgroundColor(~menuPlot.backColor).SetLineThickness(~menuPlot.lineThickness);
 	surf.SetShowColor((SurfaceView::ShowColor)(int)menuPlot.opShowColor.GetData())
-		.SetLightDir(Point3D(menuPlot.lightX, menuPlot.lightY, menuPlot.lightZ));
-	surf.SetCentre(Point3D(~menuPlot.cx, ~menuPlot.cy, ~menuPlot.cz));
+		.SetLightDir(Value3D(menuPlot.lightX, menuPlot.lightY, menuPlot.lightZ));
+	surf.SetCentre(Value3D(~menuPlot.cx, ~menuPlot.cy, ~menuPlot.cz));
 	
 	surf.Render();
 	ViewRefresh(mainBody);
@@ -2650,8 +2650,8 @@ void MainView::FullRefresh(MainBody &mainBody) {
 		surf.PaintAxis(0, 0, 0, env.LenRef()/4., -10);	
 	
 	if (menuPlot.showLimits && Bem().surfs.size() > 0) {
-		surf.PaintGrid(Point3D(env.maxX, env.maxY, env.minZ), Point3D(env.minX, env.minY, env.minZ), WhiteGray(), SurfaceView::UNDER_ALL);
-		surf.PaintCuboid(Point3D(env.maxX, env.maxY, env.maxZ), Point3D(env.minX, env.minY, env.minZ), WhiteGray(), -25);
+		surf.PaintGrid(Value3D(env.maxX, env.maxY, env.minZ), Value3D(env.minX, env.minY, env.minZ), WhiteGray(), SurfaceView::UNDER_ALL);
+		surf.PaintCuboid(Value3D(env.maxX, env.maxY, env.maxZ), Value3D(env.minX, env.minY, env.minZ), WhiteGray(), -25);
 	}
 	
 	double actualTime = ~menuAnimation.edTime;
@@ -2720,7 +2720,7 @@ void MainView::FullRefresh(MainBody &mainBody) {
 				surf.PaintDoubleAxis(msh.dt.cb, len, LtBlue(), SurfaceView::OVER_ALL);
 				surf.PaintCube(msh.dt.cb, len/10, LtBlue());
 				if (msh.cdt.damagedBodies.size() > 0) {
-					Point3D cball = msh.GetCB_all();
+					Value3D cball = msh.GetCB_all();
 					surf.PaintDoubleAxis(cball, len, LtBlue(), SurfaceView::OVER_ALL);
 					surf.PaintCube(cball, len/5, LtBlue(), SurfaceView::OVER_ALL);
 				}
@@ -2729,7 +2729,7 @@ void MainView::FullRefresh(MainBody &mainBody) {
 				surf.PaintDoubleAxis(msh.dt.cg, len, Black(), SurfaceView::OVER_ALL);
 				surf.PaintCube(msh.dt.cg, len/5, Black());
 				if (msh.cdt.controlLoads.size() > 0) {
-					Point3D cgall = msh.GetCG_all();
+					Value3D cgall = msh.GetCG_all();
 					surf.PaintDoubleAxis(cgall, len, Black(), SurfaceView::OVER_ALL);
 					surf.PaintCube(cgall, len/3, Black(), SurfaceView::OVER_ALL);
 				}
@@ -2766,7 +2766,7 @@ void MainView::FullRefresh(MainBody &mainBody) {
 					for (int in = 0; in < nod.size(); ++in)
 						surf.PaintCube(msh.dt.mesh.nodes[nod[in]], len/20, LtBlue());
 					const UVector<int> &pan = msh.dt.mesh.GetSelPanels();
-					const UVector<Point3D> &nodes = msh.dt.mesh.nodes;
+					const UVector<Value3D> &nodes = msh.dt.mesh.nodes;
 					for (int ip = 0; ip < pan.size(); ++ip) {
 						const Panel &panel = msh.dt.mesh.panels[pan[ip]];
 						surf.PaintMesh(nodes[panel.id[0]], nodes[panel.id[1]], nodes[panel.id[2]], nodes[panel.id[3]], LtRed());//, .2);
@@ -2777,7 +2777,7 @@ void MainView::FullRefresh(MainBody &mainBody) {
 					for (int in = 0; in < nod.size(); ++in)
 						surf.PaintCube(msh.dt.under.nodes[nod[in]], len/20, LtBlue());
 					const UVector<int> &pan = msh.dt.under.GetSelPanels();
-					const UVector<Point3D> &nodes = msh.dt.under.nodes;
+					const UVector<Value3D> &nodes = msh.dt.under.nodes;
 					for (int ip = 0; ip < pan.size(); ++ip) {
 						const Panel &panel = msh.dt.under.panels[pan[ip]];
 						surf.PaintMesh(nodes[panel.id[0]], nodes[panel.id[1]], nodes[panel.id[2]], nodes[panel.id[3]], LtRed());//, .2);
@@ -2789,15 +2789,15 @@ void MainView::FullRefresh(MainBody &mainBody) {
 				double minY = msh.dt.mesh.env.minY*.99; double maxY = msh.dt.mesh.env.maxY*1.01;
 				double minZ = msh.dt.mesh.env.minZ*.99; double maxZ = msh.dt.mesh.env.maxZ*1.01;
 				
-				surf.PaintCuboid(Point3D(maxX, maxY, maxZ), Point3D(minX, minY, minZ), color);
-				surf.PaintCube(Point3D(maxX, maxY, minZ), len/10, color);
-				surf.PaintCube(Point3D(maxX, minY, minZ), len/10, color);
-				surf.PaintCube(Point3D(minX, maxY, minZ), len/10, color);
-				surf.PaintCube(Point3D(minX, minY, minZ), len/10, color);
-				surf.PaintCube(Point3D(maxX, maxY, maxZ), len/10, color);
-				surf.PaintCube(Point3D(maxX, minY, maxZ), len/10, color);
-				surf.PaintCube(Point3D(minX, maxY, maxZ), len/10, color);
-				surf.PaintCube(Point3D(minX, minY, maxZ), len/10, color);
+				surf.PaintCuboid(Value3D(maxX, maxY, maxZ), Value3D(minX, minY, minZ), color);
+				surf.PaintCube(Value3D(maxX, maxY, minZ), len/10, color);
+				surf.PaintCube(Value3D(maxX, minY, minZ), len/10, color);
+				surf.PaintCube(Value3D(minX, maxY, minZ), len/10, color);
+				surf.PaintCube(Value3D(minX, minY, minZ), len/10, color);
+				surf.PaintCube(Value3D(maxX, maxY, maxZ), len/10, color);
+				surf.PaintCube(Value3D(maxX, minY, maxZ), len/10, color);
+				surf.PaintCube(Value3D(minX, maxY, maxZ), len/10, color);
+				surf.PaintCube(Value3D(minX, minY, maxZ), len/10, color);
 			}
 		}
 	}
@@ -2956,7 +2956,7 @@ void MainGZ::OnUpdate() {
 			UArray<UVector<double>> &zC = datazC.Add();
 
 			UVector<double> vol, disp, wett, wplane, draft;
-			UVector<Point3D> cb, cg;
+			UVector<Value3D> cb, cg;
 			
 			msh.GZ(~edFrom, ~edTo, ~edDelta, angle, Bem().rho, Bem().g, double(~edTolerance)/100., 
 				[&](String, int pos)->bool {

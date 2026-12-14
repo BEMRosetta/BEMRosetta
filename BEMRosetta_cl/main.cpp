@@ -76,8 +76,6 @@ CONSOLE_APP_MAIN
 		DLLFunction(dll, void, _BMR_Mesh_C0_Set, (double x, double y, double z));	
 		DLLFunction(dll, void, _BMR_Mesh_Cg_Set, (double x, double y, double z));
     	DLLFunction(dll, void, _BMR_Mesh_Inertia_Set, (const double *data, const int dim[2]));                     
-    	DLLFunction(dll, void, _BMR_Mesh_LinearDamping_Set, (const double *data, const int dim[2]));
-		DLLFunction(dll, void, _BMR_Mesh_MooringStiffness_Set, (const double *data, const int dim[2]));
 		DLLFunction(dll, bool, _BMR_Bem_New, ());
     	DLLFunction(dll, void, _BMR_Bem_depth_Set, (double h));
 		DLLFunction(dll, void, _BMR_Bem_g_Set, (double g));

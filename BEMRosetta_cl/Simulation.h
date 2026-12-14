@@ -25,7 +25,7 @@ public:
 	CALC_TYPE calculation = UNKNOWN;
 
 	MatrixXd stiff;
-	Point3D cb;
+	Value3D cb;
 	
 	Body mesh;
 	
@@ -34,7 +34,7 @@ public:
 private:	
 	VectorXd forceb;
 	
-	Point3D dampingCentre;
+	Value3D dampingCentre;
 	MatrixXd linearDamping;
 	MatrixXd quadDamping;
 	
@@ -62,7 +62,7 @@ private:
 		}
 	};
 	struct ForceInterpolate {
-		Point3D p;
+		Value3D p;
 		InterpolateVal tx, ty, tz, rx, ry, rz;
 		void Set(double x, double y, double z, String stx, String sty, String stz, 
 				String srx, String sry, String srz) {

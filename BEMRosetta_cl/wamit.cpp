@@ -227,7 +227,7 @@ String Wamit::Load(String file, bool isHams, int iperout, Function <bool(String,
 void Wamit::Save(String file, Function <bool(String, int)> Status, bool force_T, int qtfHeading, double heading) const {
 	String fileext;
 	
-	UVector<Point3D> listPoints = GetListPointsTemp(IsLoadedPotsRad() || IsLoadedPotsDif());
+	UVector<Value3D> listPoints = GetListPointsTemp(IsLoadedPotsRad() || IsLoadedPotsDif());
 	
 	if (!IsNull(dt.msh[0].dt.cg)) {
 		BEM::Print("\n- " + F(t_("Force Control file '%s'"), GetFileName(fileext = ForceExtSafer("Wamit_frc", ".frc"))));
@@ -730,7 +730,7 @@ bool Wamit::Load_out(String fileName, Function <bool(String, int)> Status) {
 		
 		dt.solver = Hydro::HYDROSTAR_OUT;
 		
-		UVector<Point3D> refPoint;
+		UVector<Value3D> refPoint;
 		UVector<Pointf> refWave;
 		if (HydroStar::Load_MCN(fileName, dt.Nb, refPoint, refWave)) {
 			for (int ib = 0; ib < dt.Nb; ++ib)
@@ -1261,7 +1261,7 @@ bool Wamit::Load_pot(String fileName, int iperin) {
 		
 		b.dt.mesh.Translate(b.dt.c0.x, b.dt.c0.y, b.dt.c0.z);
 		b.dt.mesh.Rotate(Value3D(ToRad(angle), 0, 0), b.dt.c0);
-		b.dt.spline.Translate(Point3D(b.dt.c0.x, b.dt.c0.y, b.dt.c0.z));
+		b.dt.spline.Translate(Value3D(b.dt.c0.x, b.dt.c0.y, b.dt.c0.z));
 		b.dt.spline.Rotate(Value3D(ToRad(angle), 0, 0), b.dt.c0);
 		b.AfterLoad(rho_ndim(), g_ndim(), false, false, false, false);
 		
@@ -1314,7 +1314,7 @@ bool Wamit::Load_frc1(String fileName) {
 		Body &b = dt.msh[ib];
 		
 		if (b.IsEmpty()) {
-			Point3D c0 = b.dt.c0;
+			Value3D c0 = b.dt.c0;
 			String ret = Body::Load(b, b.dt.fileName, dt.rho, Bem().g, Null, Null, false);
 			if (!IsEmpty(ret))
 				throw Exc(ret);
@@ -1516,13 +1516,11 @@ bool Wamit::Load_frc2(String fileName, int ialtfrc) {
 	if (idamp < 0 || idamp > 1)
 		throw Exc(in.Str() + "\n" + F(t_("Wrong IDAMP %d"), idamp));
 	if (idamp == 1) {
-		for (int ib = 0; ib < Nb; ++ib) {
-			dt.msh[ib].dt.Dlin.resize(6, 6);
-			for (int r = 0; r < 6; ++r) {
-				f.GetLine_discard_empty();
-				for (int c = 0; c < 6; ++c) 	// Discards crossed mass elements
-					dt.msh[ib].dt.Dlin(r, c) = f.GetDouble(c + 6*ib);
-			}
+		dt.Dlin.resize(6*dt.Nb, 6*dt.Nb);
+		for (int r = 0; r < 6*Nb; ++r) {
+			f.GetLine_discard_empty();
+			for (int c = 0; c < 6*dt.Nb; ++c) 	// Discards crossed mass elements
+				dt.Dlin(r, c) = f.GetDouble(c);
 		}
 	}
 
@@ -1531,13 +1529,11 @@ bool Wamit::Load_frc2(String fileName, int ialtfrc) {
 	if (imoor < 0 || imoor > 1)
 		throw Exc(in.Str() + "\n" + F(t_("Wrong ISTIF %d"), imoor));
 	if (imoor == 1) {
-		for (int ib = 0; ib < Nb; ++ib) {
-			dt.msh[ib].dt.Cmoor.resize(6, 6);
-			for (int r = 0; r < 6; ++r) {
-				f.GetLine_discard_empty();
-				for (int c = 0; c < 6; ++c) 	// Discards crossed mass elements
-					dt.msh[ib].dt.Cmoor(r, c) = f.GetDouble(c + 6*ib);
-			}
+		dt.Cmoor.resize(6*dt.Nb, 6*dt.Nb);
+		for (int r = 0; r < 6*Nb; ++r) {
+			f.GetLine_discard_empty();
+			for (int c = 0; c < 6*dt.Nb; ++c) 	// Discards crossed mass elements
+				dt.Cmoor(r, c) = f.GetDouble(c);
 		}
 	}
 	
@@ -1634,14 +1630,10 @@ bool Wamit::Load_mmx(String fileName) {
 				for (int i = 0; i < dt.Nb; ++i)
 					dt.msh[i].dt.M = MatrixXd::Zero(6, 6);
 			}
-			if (!IsLoadedCmoor()) {
-				for (int i = 0; i < dt.Nb; ++i)
-					dt.msh[i].dt.Cmoor = MatrixXd::Zero(6, 6);
-			}
-			if (!IsLoadedDlin()) {
-				for (int i = 0; i < dt.Nb; ++i)
-					dt.msh[i].dt.Dlin = MatrixXd::Zero(6, 6);
-			}
+			if (!IsLoadedCmoor())
+				dt.Cmoor.setZero(6*dt.Nb, 6*dt.Nb);
+			if (!IsLoadedDlin())
+				dt.Dlin.setZero(6*dt.Nb, 6*dt.Nb);
 		} else if (f.GetText(0) == "WAMIT" && (f.GetText(1) == "Ouputs" || f.GetText(1) == "Outputs")) {
 			ib = f.GetInt(6) - 1; 
 			if (ib >= dt.Nb)
@@ -1660,17 +1652,14 @@ bool Wamit::Load_mmx(String fileName) {
  			int i = f.GetInt(0) - 1;
  			int j = f.GetInt(1) - 1;
  			
- 			i = i%6;
- 			j = j%6;
- 			
  			if (ialtfrc == 1 && !IsNull(dt.rho)) 
- 				dt.msh[ib].dt.M(i, j) = f.GetDouble(2)*dt.rho;
+ 				dt.msh[ib].dt.M(i%6, j%6) = f.GetDouble(2)*dt.rho;
  			else if (ialtfrc == 2) {
-	 			dt.msh[ib].dt.M(i, j) = f.GetDouble(2);
+	 			dt.msh[ib].dt.M(i%6, j%6) = f.GetDouble(2);
 	 			if (f.size() > 3)
-	 				dt.msh[ib].dt.Cmoor(i, j) = f.GetDouble(3);
+	 				dt.Cmoor(i, j) = f.GetDouble(3);
 	 			if (f.size() > 4)
-	 				dt.msh[ib].dt.Dlin(i, j) = f.GetDouble(4);
+	 				dt.Dlin(i, j) = f.GetDouble(4);
  			}
  		}
  	}
@@ -2376,7 +2365,7 @@ bool Wamit::Load_pnl(String fileName, UVector<int> &pnlId, UVector<int> &panelId
 	while (!f.IsEof()) {
 		quadrant << f.GetInt(0);
 		pnlId << f.GetInt(1)-1;
-		Point3D centroid(f.GetDouble(2), f.GetDouble(3), f.GetDouble(4));
+		Value3D centroid(f.GetDouble(2), f.GetDouble(3), f.GetDouble(4));
 		
 		const Surface &surf = dt.msh[ib].dt.mesh;
 		const double delta = 0.0001;
@@ -2991,7 +2980,7 @@ void Wamit::Save_789(String fileName, bool force_T/*, bool force_Deg*/) const {
 		}
 }
 
-void Wamit::Save_frc2(String fileName, bool force1st, int qtfType, bool onlyMeanDrift, UVector<Point3D> &listPoints, bool is6) const {
+void Wamit::Save_frc2(String fileName, bool force1st, int qtfType, bool onlyMeanDrift, UVector<Value3D> &listPoints, bool is6) const {
 	bool bidirectionalQTF = true;
 	
 	int qtfNumber = bidirectionalQTF ? 2 : 1;
@@ -3051,41 +3040,28 @@ void Wamit::Save_frc2(String fileName, bool force1st, int qtfType, bool onlyMean
 	} else 
 		out << "0 % IMASS\n";	
 	
-	if (IsLoadedDlin() && !dt.msh[0].dt.Dlin.isZero(1e-12)) {
+	if (IsLoadedDlin() && !dt.Dlin.isZero(1e-12)) {
 		out << "1 % IDAMP\n";
-		for (int ib = 0; ib < dt.Nb; ++ib) {
-			for (int r = 0; r < 6; ++r) {
-				int cc = 0;
-				for (int c = 0; c < 6*dt.Nb; ++c) {
-					if (c > 0)
-						out << "\t";
-					if (c < ib*6 || c >= (ib+1)*6)
-						out << 0;
-					else
-						out << F("%.2f", dt.msh[ib].dt.Dlin(r, cc++));
-				}
-				out << "\n";
+		for (int r = 0; r < 6*dt.Nb; ++r) {
+			for (int c = 0; c < 6*dt.Nb; ++c) {
+				if (c > 0)
+					out << "\t";
+				out << F("%.2f", dt.Dlin(r, c));
 			}
+			out << "\n";
 		}
 	} else 
 		out << "0 % IDAMP\n";
 	
-	
-	if (IsLoadedCmoor() && !dt.msh[0].dt.Cmoor.isZero(1e-12)) {
+	if (IsLoadedCmoor() && !dt.Cmoor.isZero(1e-12)) {
 		out << "1 % ISTIF\n";
-		for (int ib = 0; ib < dt.Nb; ++ib) {
-			for (int r = 0; r < 6; ++r) {
-				int cc = 0;
-				for (int c = 0; c < 6*dt.Nb; ++c) {
-					if (c > 0)
-						out << " ";
-					if (c < ib*6 || c >= (ib+1)*6)
-						out << 0;
-					else
-						out << F("%.2f", dt.msh[ib].dt.Cmoor(r, cc++));
-				}
-				out << "\n";
+		for (int r = 0; r < 6*dt.Nb; ++r) {
+			for (int c = 0; c < 6*dt.Nb; ++c) {
+				if (c > 0)
+					out << "\t";
+				out << F("%.2f", dt.Cmoor(r, c));
 			}
+			out << "\n";
 		}
 	} else 
 		out << "0 % ISTIF\n";
@@ -3099,7 +3075,7 @@ void Wamit::Save_frc2(String fileName, bool force1st, int qtfType, bool onlyMean
 	out << "% BETA\n";*/
 	
 	out << listPoints.size() << " % NFIELD\n";
-	for (const Point3D &p : listPoints)
+	for (const Value3D &p : listPoints)
 		out << "   " << p.x << "\t" << p.y << "\t" << p.z << "\n";
 }
 
@@ -3174,8 +3150,10 @@ void Wamit::Save_pot(String fileName, bool withMesh, bool x0z, bool y0z, const U
 			}
 		}
 		int nNodes, nPanels;
-		Body::SaveAs(msh, names, is2 ? Body::WAMIT_GDF2 : Body::WAMIT_GDF, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z, nNodes, nPanels,
-			dt.w, dt.head, irregular, autoirregular, false, false, dt.h, Null);
+		Body standinglid;		// Pending
+		double epsilon = Null;
+		Body::SaveAsHy(*this, msh, names, is2 ? Body::WAMIT_GDF2 : Body::WAMIT_GDF, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z, nNodes, nPanels,
+			dt.w, dt.head, standinglid, epsilon, Null, irregular, autoirregular, false, false, dt.h, Null);
 	}
 }
 
@@ -3209,8 +3187,8 @@ void Wamit::Save_cfg(String fileName, int qtfType, bool onlyMeanDrift, bool lid,
 	
 	bool isUnderWater = true;
 	for (int ib = 0; ib < dt.Nb && isUnderWater; ++ib) {
-		const UVector<Point3D> &nodes = dt.msh[ib].dt.under.nodes;
-		for (const Point3D &n : nodes) {
+		const UVector<Value3D> &nodes = dt.msh[ib].dt.under.nodes;
+		for (const Value3D &n : nodes) {
 			if (n.z >= -EPS_LEN) {
 				isUnderWater = false;
 				break;
@@ -3276,8 +3254,10 @@ void Wamit::Save_cfg(String fileName, int qtfType, bool onlyMeanDrift, bool lid,
 		double panelsize = LinearInterpolate(undersurf, x, y);
 
 		out << " ILOWGDF  = 5\n"
-			<< " PANEL_SIZE = " << F("%.2f", panelsize); 
+			<< " PANEL_SIZE = " << F("%.2f\n", panelsize); 
 	}
+	if (dt.epsilon > 0 && !dt.standinglid.IsEmpty())
+		out	<< " IDAMPER  = 1\n";
 }
 
 void Wamit::Save_pt2(String fileName) const {
@@ -3341,9 +3321,11 @@ void Wamit::Save_Fnames(String folder, int qtfType, bool onlyMeanDrift) const {
 		file << "\nWamit_pt2.pt2";
 		file << "\nWamit_fdf.fdf";
 	}
+	if (dt.epsilon > 0 && !dt.standinglid.IsEmpty())
+		file << "\ndamp.gdf";
 }
 
-void Wamit::SaveCase(String folder, int numThreads, bool x0z, bool y0z, UVector<Point3D> &listPoints, 
+void Wamit::SaveCase(String folder, int numThreads, bool x0z, bool y0z, UVector<Value3D> &listPoints, 
 				bool irregular, bool autoIrregular, int qtfType, bool autoQTF) const {
 	bool onlyMeanDrift = qtfType > 10;					// INTEGRATE THIS !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 	qtfType %= 10;
@@ -3395,15 +3377,30 @@ void Wamit::SaveCase(String folder, int numThreads, bool x0z, bool y0z, UVector<
 				names << folder / F("Body_%d.csf", ib+1);
 			}
 			int nNodes, nPanels;
-			Body::SaveAs(cs, names, iscs2 ? Body::WAMIT_CSF2 : Body::WAMIT_CSF, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z, nNodes, nPanels,
-				dt.w, dt.head, false, false, false, false, dt.h, Null);
+			Body standinglid;		// Pending
+			double epsilon = Null;
+			Body::SaveAsHy(*this, cs, names, iscs2 ? Body::WAMIT_CSF2 : Body::WAMIT_CSF, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z, nNodes, nPanels,
+				dt.w, dt.head, standinglid, epsilon, Null, false, false, false, false, dt.h, Null);
 		}
 	} else
 		rpart = SaveAutoCSF_Circle(folder, x0z, y0z, false);
 	
 	if (qtfType > 0 && !onlyMeanDrift)
 		Save_fdf(folder / "Wamit_fdf.fdf", rpart);
-			
+
+	if (dt.epsilon > 0 && !dt.standinglid.IsEmpty()) {
+		String dampingLid = folder / "damp.gdf";
+		Body::SaveAs(dt.standinglid, dampingLid, Body::WAMIT_GDF, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z);		
+		String fdmp = folder / "damp.dmp";
+		FileOut out(fdmp);
+		if (!out)
+			throw Exc(F(t_("Problem creating '%s' file"), fdmp));
+	
+		out << "% BEMRosetta generated .dmp file\n"
+			<< "1\n"
+			<< F("1 %d %f", dt.standinglid.dt.mesh.panels.size(), dt.epsilon);
+	}
+		
 	String fileBat = folder / "Wamit_bat.bat";		
 	FileOut bat(fileBat);
 	if (!bat)

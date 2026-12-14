@@ -5,7 +5,7 @@
 #include <STEM4U/SeaWaves.h>
 #include <Surface/Surface.h>
 #include <Surface/Translation.h>
-#include "orca.h"
+#include "orcadll.h"
 
 String OrcaWave::Load(String _file, double) {
 	dt.file = _file;
@@ -74,12 +74,13 @@ bool OrcaWave::Load_OW_YML() {
 	char dataFrom = 'r';
 	
 	int ib = -1;
-	Point3D bodyMeshPosition;
+	Value3D bodyMeshPosition;
 	Value3D bodyMeshAttitude;
 	//bool originCM = false;
 	double mass;
 	Matrix3d inertia;
 	String bodyname;
+	int mrow, mcol;
 	
 	OrcaFactors factor;	
 
@@ -97,8 +98,16 @@ bool OrcaWave::Load_OW_YML() {
 			throw Exc(in.Str() + "\n" + t_("BodyName not found"));
 		return dt.css[ib];
 	};
+	auto GetBodyId = [&](const String &str)->int {
+		for (int i = 0; i < dt.Nb; ++i)
+			if (dt.msh[i].dt.name == str)
+				return i;
+		throw Exc(in.Str() + "\n" + F(t_("Body name '%s not found"), str));
+		return -1;
+	};
+	
 		
-	while(fy.GetLine()) {
+	while (fy.GetLine()) {
 		if (fy.FirstIs("UnitsSystem")) {
 			if (fy.GetVal() == "SI") {
 				factor.mass = factor.force = 1000;
@@ -241,25 +250,27 @@ bool OrcaWave::Load_OW_YML() {
 				UVector<UVector<double>> mat = fy.GetMatrixDouble(true);
 				if (mat.size() != 6)
 					throw Exc(in.Str() + "\n" + t_("Incorrect BodyExternalStiffnessMatrix"));
-				GetMsh().dt.Cadd.resize(6, 6);
+				if (dt.Cmoor.size() < sqr(6*dt.Nb))
+					dt.Cmoor.conservativeResizeLike(MatrixXd::Zero(6*dt.Nb, 6*dt.Nb));
 				
 				for (int r = 0; r < 6; ++r) {
 					if (mat[r].size() != 6)
 						throw Exc(in.Str() + "\n" + t_("Incorrect BodyExternalStiffnessMatrix"));
 					for (int c = 0; c < 6; ++c) 
-						GetMsh().dt.Cadd(r, c) = mat[r][c]*factor.C(r, c);
+						dt.Cmoor(r + 6*ib, c + 6*ib) = mat[r][c]*factor.C(r, c);
 				}
 			} else if (fy.FirstMatch("BodyExternalDampingMatrixx*")) {
 				UVector<UVector<double>> mat = fy.GetMatrixDouble(true);
 				if (mat.size() != 6)
 					throw Exc(in.Str() + "\n" + t_("Incorrect BodyExternalDampingMatrix"));
-				GetMsh().dt.Dlin.resize(6, 6);
+				if (dt.Dlin.size() < sqr(6*dt.Nb))
+					dt.Dlin.conservativeResizeLike(MatrixXd::Zero(6*dt.Nb, 6*dt.Nb));
 				
 				for (int r = 0; r < 6; ++r) {
 					if (mat[r].size() != 6)
 						throw Exc(in.Str() + "\n" + t_("Incorrect BodyExternalDampingMatrix"));
 					for (int c = 0; c < 6; ++c)
-						GetMsh().dt.Dlin(r, c) = mat[r][c]*factor.Dlin(r, c);
+						dt.Dlin(r + 6*ib, c + 6*ib) = mat[r][c]*factor.Dlin(r, c);
 				}
 			} else if (fy.FirstIs("BodyMass"))
 				mass = fy.GetDouble();
@@ -303,9 +314,11 @@ bool OrcaWave::Load_OW_YML() {
 				String origin = fy.GetVal();
 				if (origin == "User specified")
 					;	// Wait for BodyExternalDampingMatrixUserOrigin
-				else if (origin == "Centre of mass")
-					TranslateMatrix6(GetMsh().dt.Dlin, Eigen::Vector3d(GetMsh().dt.cg), Eigen::Vector3d(GetMsh().dt.c0));	
-				else if (origin == "Body origin")
+				else if (origin == "Centre of mass") {
+					MatrixXd m = dt.Dlin.block<6, 6>(6*ib, 6*ib);
+					TranslateMatrix6(m, Eigen::Vector3d(GetMsh().dt.cg), Eigen::Vector3d(GetMsh().dt.c0));	
+					dt.Dlin.block<6, 6>(6*ib, 6*ib) = m;
+				} else if (origin == "Body origin")
 					;
 				else
 					throw Exc(in.Str() + "\n" + t_("Incorrect BodyExternalDampingMatrixOriginType"));
@@ -314,14 +327,18 @@ bool OrcaWave::Load_OW_YML() {
 				if (line.size() != 3)
 					throw Exc(in.Str() + "\n" + t_("Incorrect BodyExternalDampingMatrixUserOrigin"));
 				Vector3d ref(line[0], line[1], line[2]);
-				TranslateMatrix6(GetMsh().dt.Dlin, ref, Eigen::Vector3d(GetMsh().dt.c0));
+				MatrixXd m = dt.Dlin.block<6, 6>(6*ib, 6*ib);
+				TranslateMatrix6(m, ref, Eigen::Vector3d(GetMsh().dt.c0));
+				dt.Dlin.block<6, 6>(6*ib, 6*ib) = m;
 			} else if (fy.FirstIs("BodyExternalStiffnessMatrixOriginType")) {	
 				String origin = fy.GetVal();
 				if (origin == "User specified")
 					;	// Wait for BodyExternalStiffnessMatrixUserOrigin
-				else if (origin == "Centre of mass")
-					TranslateMatrix6(GetMsh().dt.Cadd, Eigen::Vector3d(GetMsh().dt.cg), Eigen::Vector3d(GetMsh().dt.c0));	
-				else if (origin == "Body origin")
+				else if (origin == "Centre of mass") {
+					MatrixXd m = dt.Cmoor.block<6, 6>(6*ib, 6*ib);
+					TranslateMatrix6(dt.Cmoor, Eigen::Vector3d(GetMsh().dt.cg), Eigen::Vector3d(GetMsh().dt.c0));
+					dt.Cmoor.block<6, 6>(6*ib, 6*ib) = m;	
+				} else if (origin == "Body origin")
 					;
 				else
 					throw Exc(in.Str() + "\n" + t_("Incorrect BodyExternalDampingMatrixOriginType"));
@@ -330,7 +347,45 @@ bool OrcaWave::Load_OW_YML() {
 				if (line.size() != 3)
 					throw Exc(in.Str() + "\n" + t_("Incorrect BodyExternalStiffnessMatrixUserOrigin"));
 				Vector3d ref(line[0], line[1], line[2]);
-				TranslateMatrix6(GetMsh().dt.Cadd, ref, Eigen::Vector3d(GetMsh().dt.c0));
+				MatrixXd m = dt.Cmoor.block<6, 6>(6*ib, 6*ib);
+				TranslateMatrix6(m, ref, Eigen::Vector3d(GetMsh().dt.c0));
+				dt.Cmoor.block<6, 6>(6*ib, 6*ib) = m;
+			}
+		} else if (fy.FirstIs("MultibodyExternalStiffnessMatrixBlocks")) {	
+			if (fy.FirstIs("Row"))
+				mrow = GetBodyId(fy.GetVal());				
+			else if (fy.FirstIs("Column"))
+				mcol = GetBodyId(fy.GetVal());			
+			else if (fy.FirstMatch("MatrixBlockx*")) {
+				UVector<UVector<double>> mat = fy.GetMatrixDouble(true);
+				if (mat.size() != 6)
+					throw Exc(in.Str() + "\n" + t_("Incorrect MultibodyExternalStiffnessMatrixBlocks"));
+				if (dt.Cmoor.size() == 0)
+					dt.Cmoor.setZero(6*dt.Nb, 6*dt.Nb);
+				for (int r = 0; r < 6; ++r) {
+					if (mat[r].size() != 6)
+						throw Exc(in.Str() + "\n" + t_("Incorrect MultibodyExternalStiffnessMatrixBlocks"));
+					for (int c = 0; c < 6; ++c) 
+						dt.Cmoor(r + 6*mrow, c + 6*mcol) = mat[r][c]*factor.C(r, c);
+				}
+			}		
+		} else if (fy.FirstIs("MultibodyExternalDampingMatrixBlocks")) {		
+			if (fy.FirstIs("Row"))
+				mrow = GetBodyId(fy.GetVal());				
+			else if (fy.FirstIs("Column"))
+				mcol = GetBodyId(fy.GetVal());			
+			else if (fy.FirstMatch("MatrixBlockx*")) {    
+				UVector<UVector<double>> mat = fy.GetMatrixDouble(true);
+				if (mat.size() != 6)
+					throw Exc(in.Str() + "\n" + t_("Incorrect MultibodyExternalDampingMatrixBlocks"));
+				if (dt.Dlin.size() == 0)
+					dt.Dlin.setZero(6*dt.Nb, 6*dt.Nb);
+				for (int r = 0; r < 6; ++r) {
+					if (mat[r].size() != 6)
+						throw Exc(in.Str() + "\n" + t_("Incorrect MultibodyExternalDampingMatrixBlocks"));
+					for (int c = 0; c < 6; ++c) 
+						dt.Dlin(r + 6*mrow, c + 6*mcol) = mat[r][c]*factor.Dlin(r, c);
+				}
 			}
 		} else if (fy.FirstMatch("FieldPointX*")) {
 			UVector<UVector<double>> dat = fy.GetMatrixDouble(false);
@@ -341,6 +396,20 @@ bool OrcaWave::Load_OW_YML() {
 				for (int c = 0; c < 3; ++c) 
 					listPointsTemp[r][c] = dat[r][c];
 			}
+		} else if (fy.FirstIs("DampingLidMeshLengthUnits")) {
+			factor.len = FactorLen(fy.GetVal());
+			factor.Update();
+		} else if (fy.FirstIs("DampingFactorEpsilon")) {
+			dt.epsilon = fy.GetDouble();
+			if (dt.epsilon < 0)
+				throw Exc(in.Str() + "\n" + F(t_("DampingFactorEpsilon %f has to be positive"), dt.epsilon));
+		} else if (fy.FirstIs("DampingLidMeshFileName")) {
+			String meshname = fy.GetVal();
+			if (!FileExists(meshname))
+				meshname = GetFileFolder(fileName) / meshname;
+		
+			Body::Load(dt.standinglid, meshname, rho_ndim(), g_ndim(), Null, Null, false);
+			dt.standinglid.dt.fileName = meshname;
 		}
 	}
 
@@ -381,7 +450,7 @@ bool OrcaWave::Load_OF_YML() {
 	
 	int ib = -1;
 
-	UArray<Point3D> c0s;	
+	UArray<Value3D> c0s;	
 
 	auto Origin = [&] (int ib, const UVector<String> &norig) {
 		UVector<String> snorig(norig.size());
@@ -620,7 +689,7 @@ bool OrcaWave::Load_OF_YML() {
 				
 				dt.msh[ib].dt.mesh.nodes.SetCount(mat.size());
 				for (int inn = 0; inn < mat.size(); ++inn) 
-					dt.msh[ib].dt.mesh.nodes[inn] = Point3D(mat[inn]);
+					dt.msh[ib].dt.mesh.nodes[inn] = Value3D(mat[inn]);
 			} else if (fy.FirstMatch("PanelVertexIndex*")) {
 				UVector<UVector<double>> mat = fy.GetMatrixDouble();
 				
@@ -902,7 +971,7 @@ bool OrcaWave::Load_OF_YML() {
 	return true;
 }
 
-void OrcaWave::SaveCase_OW_YML(String folder, bool bin, int numThreads, bool withPotentials, bool withMesh, bool x0z, bool y0z, UVector<Point3D> &listPoints,
+void OrcaWave::SaveCase_OW_YML(String folder, bool bin, int numThreads, bool withPotentials, bool withMesh, bool x0z, bool y0z, UVector<Value3D> &listPoints,
 								bool irregular, bool autoIrregular, int qtfType, bool autoQTF) const {
 	bool createQTFFreeSurface = true;
 	bool onlyMeanDrift = qtfType > 10;
@@ -942,7 +1011,7 @@ void OrcaWave::SaveCase_OW_YML(String folder, bool bin, int numThreads, bool wit
 	if (!bat.Open(fileBat))
 		throw Exc(F(t_("Impossible to open file '%s'"), fileBat));
 	bat << BatchStart();
-	//const Point3D &c0 = dt.msh[0].dt.c0;
+	//const Value3D &c0 = dt.msh[0].dt.c0;
 	bat << F("%s -orca -numtries 10 -numthread %d -rw \"%s\" \"%s\"", exeName, numThreads, "OrcaWave.wave.yml", "OrcaWave.flex.yml");
 	bat << BatchEnd();
 	
@@ -997,11 +1066,9 @@ void OrcaWave::SaveCase_OW_YML(String folder, bool bin, int numThreads, bool wit
 	out <<  "\n";
 	
 	String dampingLid;
-	if (!dt.standinglid.IsEmpty()) {
+	if (!dt.standinglid.IsEmpty() && dt.epsilon > 0) {
 		dampingLid = folder / "Standing_lid.gdf";
 		Body::SaveAs(dt.standinglid, dampingLid, Body::WAMIT_GDF, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z);			
-		if (IsNull(dt.epsilon) || dt.epsilon < 0)
-			throw Exc(F(t_("Incorrect standing waves lid coefficient epsilon %f"), dt.epsilon));
 	}
 	
 	out << 	"HasResonanceDampingLid: " << (dampingLid.IsEmpty() ? "No" : "Yes") << "\n"
@@ -1062,7 +1129,7 @@ void OrcaWave::SaveCase_OW_YML(String folder, bool bin, int numThreads, bool wit
 				"QTFFrequencyTypes: Both\n";
 	
 	out <<  "# Constraints\n"
-			"EnableMultibodyConstraints: No\n";
+			"EnableMultibodyConstraints: " << (IsLoadedCmoor() || IsLoadedDlin() ? "Yes" : "No") << "\n";
 
 	out << 	"# Bodies\n"
 			"Bodies:\n";
@@ -1137,50 +1204,9 @@ void OrcaWave::SaveCase_OW_YML(String folder, bool bin, int numThreads, bool wit
 			out <<	"      - [0.001, 0, 	0]\n"
 					"      - [0, 	 0.001,	0]\n"
 					"      - [0, 	 0, 	0.001]\n";
-    	out << 	"    BodyInertiaTensorOriginType: Body origin\n" //User specified\n"
-    			//"    BodyInertiaTensorUserOrigin: [" << F("%f, %f, %f", 0, 0, 0) << "]\n" // d.c0.x, d.c0.y, d.c0.z) << "]\n"
-    			"    BodyExternalStiffnessMatrixx, BodyExternalStiffnessMatrixy, BodyExternalStiffnessMatrixz, BodyExternalStiffnessMatrixRx, BodyExternalStiffnessMatrixRy, BodyExternalStiffnessMatrixRz:\n";
-    	if (d.Cadd.size() == 36 && d.Cadd.maxCoeff() > EPS_LEN) {
-    		for (int r = 0; r < 6; ++r) {
-    			out << "      - [";
-    			for (int c = 0; c < 6; ++c) {
-    				if (c > 0)
-    					out << ", ";
-    				out << Nvl(d.Cadd(r, c), 0.);
-    			}
-    			out << "]\n";
-    		}
-		} else if (d.Cmoor.size() == 36 && d.Cmoor.maxCoeff() > EPS_LEN) {
-    		for (int r = 0; r < 6; ++r) {
-    			out << "      - [";
-    			for (int c = 0; c < 6; ++c) {
-    				if (c > 0)
-    					out << ", ";
-    				out << Nvl(d.Cmoor(r, c), 0.);
-    			}
-    			out << "]\n";
-    		}
-		} else {
-			for (int r = 0; r < 6; ++r) 
-				out << "      - [0, 0, 0, 0, 0, 0]\n";
-		}
-    	out <<	"    BodyExternalStiffnessMatrixOriginType: Body origin\n"
-    			"    BodyExternalDampingMatrixx, BodyExternalDampingMatrixy, BodyExternalDampingMatrixz, BodyExternalDampingMatrixRx, BodyExternalDampingMatrixRy, BodyExternalDampingMatrixRz:\n";
-    	if (d.Dlin.size() > 0) {
-    		for (int r = 0; r < 6; ++r) {
-    			out << "      - [";
-    			for (int c = 0; c < 6; ++c) {
-    				if (c > 0)
-    					out << ", ";
-    				out << Nvl(d.Dlin(r, c), 0.);
-    			}
-    			out << "]\n";
-    		}
-		} else {
-			for (int r = 0; r < 6; ++r) 
-				out << "      - [0, 0, 0, 0, 0, 0]\n";
-		}		
-    	out <<	"    BodyExternalDampingMatrixOriginType: Body origin\n"
+    	out << 	"    BodyInertiaTensorOriginType: Body origin\n"; //User specified\n";
+    	out <<	"    MultibodyExternalStiffnessOriginType: Body origin\n";
+    	out <<	"    MultibodyExternalDampingOriginType: Body origin\n"
     			"    BodyConnectionParent: Free\n"
     			"    BodyIncreaseRollDampingToTarget: No\n"
     			"    BodyFixedDOFx: No\n"
@@ -1190,6 +1216,45 @@ void OrcaWave::SaveCase_OW_YML(String folder, bool bin, int numThreads, bool wit
     			"    BodyFixedDOFRy: No\n"
     			"    BodyFixedDOFRz: No\n";
 	}
+	if (IsLoadedCmoor()) {
+		out << "MultibodyExternalStiffnessMatrixBlocks:\n";
+		for (int ib1 = 0; ib1 < dt.Nb; ++ ib1) {
+			for (int ib2 = 0; ib2 < dt.Nb; ++ ib2) {
+				out << "  - Row: " << dt.msh[ib1].dt.name << "\n";
+				out << "    Column: " << dt.msh[ib2].dt.name << "\n";
+				out << "    MatrixBlockx, MatrixBlocky, MatrixBlockz, MatrixBlockRx, MatrixBlockRy, MatrixBlockRz:\n";
+				for (int r = 0; r < 6; ++r) {
+	    			out << "      - [";
+	    			for (int c = 0; c < 6; ++c) {
+	    				if (c > 0)
+	    					out << ", ";
+	    				out << Nvl(Cmoor_dim(r + 6*ib1, c + 6*ib2), 0.);
+	    			}
+	    			out << "]\n";
+				}
+			}
+		}
+	}
+	if (IsLoadedDlin()) {
+		out << "MultibodyExternalDampingMatrixBlocks:\n";
+		for (int ib1 = 0; ib1 < dt.Nb; ++ ib1) {
+			for (int ib2 = 0; ib2 < dt.Nb; ++ ib2) {
+				out << "  - Row: " << dt.msh[ib1].dt.name << "\n";
+				out << "    Column: " << dt.msh[ib2].dt.name << "\n";
+				out << "    MatrixBlockx, MatrixBlocky, MatrixBlockz, MatrixBlockRx, MatrixBlockRy, MatrixBlockRz:\n";
+				for (int r = 0; r < 6; ++r) {
+	    			out << "      - [";
+	    			for (int c = 0; c < 6; ++c) {
+	    				if (c > 0)
+	    					out << ", ";
+	    				out << Nvl(dt.Dlin(r + 6*ib1, c + 6*ib2), 0.);
+	    			}
+	    			out << "]\n";
+				}
+			}
+		}
+	}
+	
 	out <<	"# Field points\n";
 	if (!listPoints.IsEmpty()) {
 		out << "FieldPointX, FieldPointY, FieldPointZ:\n";
@@ -1200,7 +1265,7 @@ void OrcaWave::SaveCase_OW_YML(String folder, bool bin, int numThreads, bool wit
 	
 	if (!dampingLid.IsEmpty()) {
 		out << 	"# Damping lid\n"
-				"DampingLidMeshFileName: " << dampingLid << "\n"
+				"DampingLidMeshFileName: .\\Standing_lid.gdf\n"
 				"DampingLidMeshFormat: Wamit gdf\n"
 				"DampingLidMeshLengthUnits: m\n"
 				"DampingFactorEpsilon: " << dt.epsilon << "\n";	

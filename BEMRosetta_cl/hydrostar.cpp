@@ -22,7 +22,31 @@ void HydroStar::SaveCase(String folder, bool /*withPotentials*/, bool x0z, bool 
 	
 	for (int ib = 0; ib < dt.Nb; ++ib) {
 		String dest = folder / F("Body_%d.hst", ib+1);
-		Body::SaveAs(dt.msh[ib], dest, Body::HYDROSTAR_HST, Body::UNDERWATER, rho_ndim(), g_ndim(), y0z, x0z);
+		
+		Body standinglid;
+		if (ib == 0 && !dt.standinglid.IsEmpty()) {
+			standinglid = clone(dt.standinglid);
+			if (x0z) {			// Assures that even with symmetry, no triangle is in the lid
+				Surface nlid;			
+				nlid.CutY(standinglid.dt.mesh);
+				nlid.DeployYSymmetry();
+				standinglid.dt.mesh = pick(nlid);				
+			}
+			if (y0z) {			// Assures that even with symmetry, no triangle is in the lid
+				Surface nlid;			
+				nlid.CutX(standinglid.dt.mesh);
+				nlid.DeployYSymmetry();
+				standinglid.dt.mesh = pick(nlid);				
+			}
+		}
+	
+		int nNodes, nPanels;
+		UArray<Body> meshes;
+		meshes.Add(clone(dt.msh[ib]));
+		UVector<String> fileNames;
+		fileNames << dest;
+		Body::SaveAsHy(*this, meshes, fileNames, Body::HYDROSTAR_HST, Body::UNDERWATER, rho_ndim(), g_ndim(), y0z, x0z,
+					 nNodes, nPanels, dt.w, dt.head, standinglid, dt.epsilon, Null);
 		if (!autoQTF && qtfType == 7) {
 			dest = folder / F("Body_cs%d.hst", ib+1);
 			Body::SaveAs(dt.css[ib], dest, Body::HYDROSTAR_HST, Body::ALL, rho_ndim(), g_ndim(), y0z, x0z);
@@ -84,36 +108,30 @@ void HydroStar::Save_MCN(String fileName) const {
 	}
 	out << 	"\n";
 	
-	out << "#RAIDEUR D'ANCRAGE + FREE SURFACE\n";
-	for (int ib = 0; ib < dt.Nb; ++ib) {
-		if (IsLoadedCmoor(ib) || IsLoadedCadd(ib)) {
-			out << F("STIFFNESS_MATRIX TYPE 0 BODY %d %d\n", ib+1, ib+1);
-			for (int idof = 0; idof < 6; ++idof)
-				for (int jdof = 0; jdof < 6; ++jdof) {
-					double d = 0;
-					if (IsLoadedCmoor(ib, idof, jdof))
-						d += Cmoor_dim(ib, idof, jdof);
-					if (IsLoadedCadd(ib, idof, jdof))
-						d += Cadd_dim(ib, idof, jdof);
-					out << F("%d %d %.3E\n", idof+1, jdof+1, d);
-				}
-			out << "ENDSTIFFNESS_MATRIX\n";
+	if (IsLoadedCmoor()) {
+		out << "#RAIDEUR D'ANCRAGE + FREE SURFACE\n";
+		for (int ib1 = 0; ib1 < dt.Nb; ++ib1) {
+			for (int ib2 = 0; ib2 < dt.Nb; ++ib2) {
+				out << F("STIFFNESS_MATRIX TYPE 0 BODY %d %d\n", ib1+1, ib2+1);
+				for (int idof = 0; idof < 6; ++idof)
+					for (int jdof = 0; jdof < 6; ++jdof)
+						out << F("%d %d %.3E\n", idof+1, jdof+1, Cmoor_dim(6*ib1 + idof, 6*ib2 + jdof));
+				out << "ENDSTIFFNESS_MATRIX\n";
+			}
 		}
 	}
 	
 	out << 	"\n\n";
 	
-	for (int ib = 0; ib < dt.Nb; ++ib) {
-		if (IsLoadedDlin(ib)) {
-			out << "DAMPING_MATRIX  TYPE 0\n";
-			for (int idof = 0; idof < 6; ++idof)
-				for (int jdof = 0; jdof < 6; ++jdof) {
-					double d = 0;
-					if (IsLoadedDlin(ib, idof, jdof))
-						d = dt.msh[ib].dt.Dlin(idof, jdof);
-					out << F("%d %d %.3E\n", 6*ib + idof+1, 6*ib + jdof+1, d);
-				}
-			out << "ENDDAMPING_MATRIX\n";
+	if (IsLoadedDlin()) {
+		for (int ib1 = 0; ib1 < dt.Nb; ++ib1) {
+			for (int ib2 = 0; ib2 < dt.Nb; ++ib2) {
+				out << "DAMPING_MATRIX  TYPE 0\n";
+				for (int idof = 0; idof < 6; ++idof)
+					for (int jdof = 0; jdof < 6; ++jdof)
+						out << F("%d %d %.3E\n", idof+1, jdof+1, dt.Dlin(6*ib1 + idof, 6*ib2 + jdof));
+				out << "ENDDAMPING_MATRIX\n";
+			}
 		}
 	}
 	
@@ -455,7 +473,7 @@ bool HydroStar::Load_HDF(Wamit &wam, Function <bool(String, int)> Status) {
 }
 
 // This is only for HydroStar
-bool HydroStar::Load_MCN(String fileName, int nb, UVector<Point3D> &refPoint, UVector<Pointf> &refWave) {
+bool HydroStar::Load_MCN(String fileName, int nb, UVector<Value3D> &refPoint, UVector<Pointf> &refWave) {
 	if (nb == 0)
 		return false;
 	
@@ -473,7 +491,7 @@ bool HydroStar::Load_MCN(String fileName, int nb, UVector<Point3D> &refPoint, UV
 	LineParserWamit f(in);
 	f.IsSeparator = IsTabSpace;
 	
-	UVector<Point3D> cog(nb, Null);
+	UVector<Value3D> cog(nb, Null);
 	refPoint.SetCount(nb, Null);
 	refWave.SetCount(nb, Null);
 	
@@ -486,12 +504,12 @@ bool HydroStar::Load_MCN(String fileName, int nb, UVector<Point3D> &refPoint, UV
 			int ib = f.GetInt(1);
 			if (ib < 1 || ib > nb)
 				throw Exc(in.Str() + "\n"  + t_("Wrong body in COGPOINT_BODY"));
-			cog[ib-1] = Point3D(f.GetDouble(2), f.GetDouble(3), f.GetDouble(4));
+			cog[ib-1] = Value3D(f.GetDouble(2), f.GetDouble(3), f.GetDouble(4));
 		} else if (f.GetText(0).StartsWith("REFPOINT")) {
 			int ib = f.GetInt(1);
 			if (ib < 1 || ib > nb)
 				throw Exc(in.Str() + "\n"  + t_("Wrong body in REFPOINT"));
-			refPoint[ib-1] = Point3D(f.GetDouble(2), f.GetDouble(3), f.GetDouble(4));
+			refPoint[ib-1] = Value3D(f.GetDouble(2), f.GetDouble(3), f.GetDouble(4));
 		} else if (f.GetText(0).StartsWith("REFWAVE")) 
 			refWave.Set(0, Pointf(f.GetDouble(1), f.GetDouble(2)), nb);
 	}

@@ -470,7 +470,7 @@ void BEM::AddFlatRectangle(double x, double y, double z, double size, double pan
 		surf.dt.SetCode(Body::EDIT);
 		surf.dt.mesh.AddFlatRectangle(panWidth, panHeight, size, size); 
 		surf.dt.mesh.Translate(x, y, z);
-		surf.dt.c0 = Point3D(0, 0, 0);
+		surf.dt.c0 = Value3D(0, 0, 0);
 	} catch (Exc e) {
 		surfs.SetCount(surfs.size() - 1);
 		Print("\n" + F(t_("Problem adding flat panel: %s"), e));
@@ -485,7 +485,7 @@ void BEM::AddRevolution(double x, double y, double z, double size, UVector<Point
 		surf.dt.SetCode(Body::EDIT);
 		surf.dt.mesh.AddRevolution(vals, size, angle, close, Prompt); 
 		surf.dt.mesh.Translate(x, y, z);
-		surf.dt.c0 = Point3D(0, 0, 0);
+		surf.dt.c0 = Value3D(0, 0, 0);
 	} catch (Exc e) {
 		surfs.SetCount(surfs.size() - 1);
 		Print("\n" + F(t_("Problem adding revolution surface: %s"), e));
@@ -534,7 +534,7 @@ void BEM::AddPolygonalPanel(double x, double y, double z, double size, UVector<P
 		surf.dt.SetCode(Body::EDIT);
 		surf.dt.mesh.AddPolygonalPanel(vals, size, true, quads); 
 		surf.dt.mesh.Translate(x, y, z);
-		surf.dt.c0 = Point3D(0, 0, 0);
+		surf.dt.c0 = Value3D(0, 0, 0);
 	} catch (Exc e) {
 		surfs.SetCount(surfs.size() - 1);
 		Print("\n" + F(t_("Problem adding polygonal panel: %s"), e));

@@ -72,10 +72,6 @@ void Body::Data::Copy(const Body::Data &msh) {
 	
 	M = clone(msh.M);
 	C = clone(msh.C);
-	Cmoor = clone(msh.Cmoor);
-	Cadd = clone(msh.Cadd);
-	Dlin = clone(msh.Dlin);
-	Dquad = clone(msh.Dquad);
 	Aadd = clone(msh.Aadd);
 	
 	name = msh.name;
@@ -109,10 +105,6 @@ Body::Data::Data(Body::Data &&msh) noexcept {
 	
 	M = pick(msh.M);
 	C = pick(msh.C);
-	Cmoor = pick(msh.Cmoor);
-	Cadd = pick(msh.Cadd);
-	Dlin = pick(msh.Dlin);
-	Dquad = pick(msh.Dquad);
 	Aadd = pick(msh.Aadd);
 	
 	name = msh.name;
@@ -184,7 +176,7 @@ String Body::Load(UArray<Body> &mesh, String file, double rho, double g, bool cl
 	// Old c0 and M may be better than new ones
 	for (int i = 0; i < mesh.size(); ++i) {
 		Body &msh = meshLoaded[i];
-		if ((IsNull(msh.dt.c0) || msh.dt.c0 == Point3D(0,0,0)) && !IsNull(mesh[i].dt.c0))
+		if ((IsNull(msh.dt.c0) || msh.dt.c0 == Value3D(0,0,0)) && !IsNull(mesh[i].dt.c0))
 			msh.dt.c0 = pick(mesh[i].dt.c0);
 		if ((msh.dt.M.size() < 36 || 
 			(msh.dt.M(5,5) == 0)  ||
@@ -238,6 +230,8 @@ String Body::Load(UArray<Body> &bodies, String file, double rho, double g, bool 
 				bodies << pick(b);
 			for (const Body &b : orca.dt.css)
 				bodies << pick(b);
+			if (!orca.dt.standinglid.IsEmpty())
+				bodies << pick(orca.dt.standinglid);
 			y0z = orca.dt.symX;
 			x0z = orca.dt.symY;
 		}
@@ -271,7 +265,7 @@ String Body::Load(UArray<Body> &bodies, String file, double rho, double g, bool 
 		bool isText;
 		Body &m = bodies.Add();
 		try {
-			LoadStl(file, m.dt.mesh, isText, m.dt.fileHeader);
+			m.dt.mesh = LoadStl(file, isText, m.dt.fileHeader);
 		} catch(Exc e) {
 			return std::move(e);
 		}
@@ -279,11 +273,11 @@ String Body::Load(UArray<Body> &bodies, String file, double rho, double g, bool 
 	} else if (ext == ".msh") {
 		Body &m = bodies.Add();
 		try {
-			LoadTDynMsh(file, m.dt.mesh);
+			m.dt.mesh = LoadTDynMsh(file);
 		} catch(Exc e) {
 			if (e.StartsWith(t_("Parsing error: "))) {
 				try {
-					LoadGMSH(file, m.dt.mesh);
+					m.dt.mesh = LoadGMSH(file);
 				} catch(Exc e) {
 					return std::move(e);
 				}	
@@ -294,7 +288,7 @@ String Body::Load(UArray<Body> &bodies, String file, double rho, double g, bool 
 	} else if (ext == ".grd") {
 		Body &m = bodies.Add();
 		try {
-			LoadGRD(file, m.dt.mesh, y0z, x0z);
+			m.dt.mesh = LoadGRD(file, y0z, x0z);
 		} catch(Exc e) {
 			return std::move(e);
 		}
@@ -302,7 +296,7 @@ String Body::Load(UArray<Body> &bodies, String file, double rho, double g, bool 
 	} else if (ext == ".vtk") {
 		Body &m = bodies.Add();
 		try {
-			LoadVTK(file, m.dt.mesh, y0z);
+			m.dt.mesh = LoadVTK(file, y0z);
 		} catch(Exc e) {
 			return std::move(e);
 		}
@@ -310,7 +304,7 @@ String Body::Load(UArray<Body> &bodies, String file, double rho, double g, bool 
 	} else if (ext == ".obj") {
 		Body &m = bodies.Add();
 		try {
-			LoadOBJ(file, m.dt.mesh);
+			m.dt.mesh = LoadOBJ(file);
 		} catch(Exc e) {
 			return std::move(e);
 		}
@@ -344,7 +338,7 @@ String Body::Load(UArray<Body> &bodies, String file, double rho, double g, bool 
 	
 	for (Body &m : bodies) {
 		//if (IsNull(m.dt.c0))
-		//	m.dt.c0 = Point3D(0, 0, 0);
+		//	m.dt.c0 = Value3D(0, 0, 0);
 		
 		if (m.dt.spline.IsEmpty()) {
 			ret = m.dt.mesh.CheckErrors();
@@ -375,8 +369,8 @@ String Body::Load(UArray<Body> &bodies, String file, double rho, double g, bool 
 	return String();
 }
 
-void Body::SaveAs(const UArray<Body> &meshes, const UVector<String> &fileNames, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY, 
-				int &nNodes, int &nPanels, const UVector<double> &w, const UVector<double> &head, 
+void Body::SaveAsHy(const Hydro &hy, const UArray<Body> &meshes, const UVector<String> &fileNames, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY, 
+				int &nNodes, int &nPanels, const UVector<double> &w, const UVector<double> &head, const Body &standinglid, double epsilon, double gap,
 				bool irregular, bool autoIrregular, int qtfType, bool getPotentials, double h, int numCores) {
 	
 	if (irregular && autoIrregular)		// No mesh in the lid if anyway the solver is going to get a lid...
@@ -471,7 +465,7 @@ void Body::SaveAs(const UArray<Body> &meshes, const UVector<String> &fileNames, 
 	}
 	
 	if (type == AQWA_DAT)		
-		AQWABody::SaveDat(First(fileNames), meshes, surfs, rho, g, symX, symY, w, head, 
+		AQWABody::SaveDat(First(fileNames), meshes, hy, surfs, rho, g, symX, symY, w, head, standinglid, epsilon, gap,
 						  irregular, autoIrregular, qtfType, getPotentials, h, numCores);	
 	else {
 		for (int ib = 0; ib < meshes.size(); ++ib) {
@@ -492,7 +486,7 @@ void Body::SaveAs(const UArray<Body> &meshes, const UVector<String> &fileNames, 
 			else if (type == HAMS_PNL)		
 				HAMSBody::SavePnl(fileNames[ib], surfs[ib], symX, symY);	// Only one symmetry is really available
 			else if (type == HYDROSTAR_HST)		
-				HydrostarBody::SaveHST(fileNames[ib], surfs[ib], symX, symY);	
+				HydrostarBody::SaveHST(fileNames[ib], surfs[ib], symX, symY, standinglid, epsilon);	
 			else if (type == DIODORE_DAT) 
 				DiodoreBody::SaveDat(fileNames[ib], surfs[ib]);
 			else if (type == STL_BIN)		
@@ -515,6 +509,32 @@ void Body::SaveAs(const UArray<Body> &meshes, const UVector<String> &fileNames, 
 	}
 }
 
+void Body::SaveAs(const UArray<Body> &meshes, const UVector<String> &fileNames, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY) {
+	int nNodes, nPanels;
+	UVector<double> w, head;
+	Body standinglid;
+	double epsilon, gap;
+	Hydro hy;
+	SaveAsHy(hy, meshes, fileNames, type, meshType, rho, g, symX, symY, nNodes, nPanels, w, head, standinglid, epsilon, gap);
+}
+
+void Body::SaveAs(const Body &mesh, String fileName, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY, int &nNodes, int &nPanels) {
+	UArray<Body> meshes;
+	meshes.Add(clone(mesh));
+	UVector<String> fileNames;
+	fileNames << fileName;
+	UVector<double> w, head;
+	Body standinglid;
+	double epsilon, gap;
+	Hydro hy;
+	SaveAsHy(hy, meshes, fileNames, type, meshType, rho, g, symX, symY, nNodes, nPanels, w, head, standinglid, epsilon, gap);
+}
+
+void Body::SaveAs(const Body &mesh, String fileName, MESH_FMT type, MESH_TYPE meshType, double rho, double g, bool symX, bool symY) {
+	int nNodes, nPanels;
+	SaveAs(mesh, fileName, type, meshType, rho, g, symX, symY, nNodes, nPanels);
+}
+	
 String Body::Heal(bool basic, double rho, double g, double grid, double eps, Function <bool(String, int pos)> Status) {
 	String ret = dt.mesh.Heal(basic, grid, eps, Status);
 	if (ret.IsEmpty())
@@ -636,7 +656,7 @@ void Body::AfterLoad(double rho, double g, bool onlyCG, bool isFirstTime, bool m
 		dt.under.GetHydrostaticStiffness(dt.C, dt.c0, dt.cg, dt.cb, rho, g, GetMass(), massBuoy);
 	
 	if (IsNull(dt.c0))
-		dt.c0 = Point3D(0, 0, 0);
+		dt.c0 = Value3D(0, 0, 0);
 	
 	for (Body *b : cdt.damagedBodies)
 		if (b->IsValid())
@@ -657,9 +677,9 @@ void Body::Report(double rho) const {
 	BEM::Print(F("\n") + F(t_("Underwater volume [m³] %f"), dt.under.volume));
 	BEM::Print(F("\n") + F(t_("Displacement [tm] %f"), dt.under.volume*rho/1000));
 	BEM::Print(F("\n") + F(t_("Centre of buoyancy [m] (%f, %f, %f)"), dt.cb.x, dt.cb.y, dt.cb.z));
-	Point3D cv = dt.mesh.GetCentreOfBuoyancy();
+	Value3D cv = dt.mesh.GetCentreOfBuoyancy();
 	BEM::Print(F("\n") + F(t_("Volume centroid [m] (%f, %f, %f)"), cv.x, cv.y, cv.z));
-	Point3D cs = dt.mesh.GetCentreOfGravity_Surface();
+	Value3D cs = dt.mesh.GetCentreOfGravity_Surface();
 	BEM::Print(F("\n") + F(t_("Surface centroid [m] (%f, %f, %f)"), cs.x, cs.y, cs.z));
 	
 	BEM::Print(F("\n") + F(t_("Loaded %d panels and %d nodes"), dt.mesh.panels.size(), dt.mesh.nodes.size()));
@@ -692,7 +712,7 @@ double Body::GMpitch(double rho, double g) const {
 void Body::GZ(double from, double to, double delta, double angleCalc, double rho, double g,
   double tolerance, UVector<double> &dataangle, UVector<double> &datagz, String &error) {
 	UVector<double> dataMoment, vol, disp, wett, wplane, draft;
-	UVector<Point3D> dcb, dcg;
+	UVector<Value3D> dcb, dcg;
 	UArray<UVector<double>> zA, zB, zC;
 	GZ(from, to, delta, angleCalc, rho, g, tolerance, Null, dataangle, datagz, dataMoment, 
 		vol, disp, wett, wplane, draft, dcb, dcg, error, zA, zB, zC);
@@ -702,7 +722,7 @@ void Body::GZ(double from, double to, double delta, double angleCalc, double rho
 	Function <bool(String, int pos)> Status, 
 	UVector<double> &dataangle, UVector<double> &datagz, UVector<double> &dataMoment,
 	UVector<double> &vol, UVector<double> &disp, UVector<double> &wett, UVector<double> &wplane,
-	UVector<double> &draft, UVector<Point3D> &dcb, UVector<Point3D> &dcg, String &error, 
+	UVector<double> &draft, UVector<Value3D> &dcb, UVector<Value3D> &dcg, String &error, 
 	UArray<UVector<double>> &zA, UArray<UVector<double>> &zB, UArray<UVector<double>> &zC) {
 	
 	if (GetMass() == 0)
@@ -742,7 +762,7 @@ void Body::GZ(double from, double to, double delta, double angleCalc, double rho
 			
 		base.Rotate(0, ToRad(angle), 0, dt.c0.x, dt.c0.y, dt.c0.z);
 		
-		Point3D ccb;
+		Value3D ccb;
 		double allvol;
 		if (!base.TranslateArchimede(rho, tolerance, dz, ccb, allvol)) {
 			//throw Exc(t_("Problem obtaining GZ"));
@@ -769,7 +789,7 @@ void Body::GZ(double from, double to, double delta, double angleCalc, double rho
 			for (auto &z : zC)
 				z << Null;
 		} else {
-			//Point3D ccb = uunder.GetCentreOfBuoyancy();
+			//Value3D ccb = uunder.GetCentreOfBuoyancy();
 			Force6D fcb = Force6D::Zero();//Surface::GetHydrostaticForceCB(dt.c0, ccb, uunder.volume, rho, g);
 			fcb.Add(Vector3D(0, 0, allvol*rho*g), ccb, dt.c0);
 			
@@ -807,7 +827,7 @@ void Body::Move(double dx, double dy, double dz, double ax, double ay, double az
 	dt.mesh.TransRot(dx, dy, dz, ax, ay, az, dt.c0.x, dt.c0.y, dt.c0.z);
 	
 	dt.spline = clone(dt.spline0);
-	dt.spline.TransRot(Value3D(dx, dy, dz), Value3D(ax, ay, az), Point3D(dt.c0.x, dt.c0.y, dt.c0.z));
+	dt.spline.TransRot(Value3D(dx, dy, dz), Value3D(ax, ay, az), Value3D(dt.c0.x, dt.c0.y, dt.c0.z));
 	
 	if (!IsNull(dt.cg0))
 		dt.cg = clone(dt.cg0);
@@ -865,7 +885,7 @@ void Body::Translate(double dx, double dy, double dz) {
 
 void Body::Rotate(double a_x, double a_y, double a_z, double c_x, double c_y, double c_z) {
 	dt.mesh.Rotate(a_x, a_y, a_z, c_x, c_y, c_z);
-	dt.spline.Rotate(Value3D(a_x, a_y, a_z), Point3D(c_x, c_y, c_z));
+	dt.spline.Rotate(Value3D(a_x, a_y, a_z), Value3D(c_x, c_y, c_z));
 	if (!IsNull(dt.cg))
 		dt.cg.Rotate(a_x, a_y, a_z, c_x, c_y, c_z);
 	for (auto &d : cdt.controlPointsA)
@@ -882,12 +902,12 @@ void Body::Rotate(double a_x, double a_y, double a_z, double c_x, double c_y, do
 }	
 
 bool Body::TranslateArchimede(double rho, double tolerance, double &dz) {
-	Point3D cb;
+	Value3D cb;
 	double allvol;
 	return TranslateArchimede(rho, tolerance, dz, cb, allvol);
 }
 
-bool Body::TranslateArchimede(double rho, double tolerance, double &dz, Point3D &cb, double &allvol) {
+bool Body::TranslateArchimede(double rho, double tolerance, double &dz, Value3D &cb, double &allvol) {
 	UVector<Surface *> damaged;
 	for (Body *b : cdt.damagedBodies)
 		if (b->IsValid())
@@ -922,7 +942,7 @@ void Body::PCA(double &yaw) {
 }
 	
 bool Body::Archimede(double rho, double g, double tolerance, double &roll, double &pitch, double &dz) {
-	Point3D cb_dmg;
+	Value3D cb_dmg;
 	double resroll, respitch;
 	Force6D fcg, fcb;
 	double vol_dmg;
@@ -935,7 +955,7 @@ bool Body::Archimede(double rho, double g, double tolerance, double &roll, doubl
 		base.Rotate(roll, pitch, 0, dt.c0.x, dt.c0.y, dt.c0.z);
 		base.TranslateArchimede(rho, tolerance, dz, cb_dmg, vol_dmg);	// All volumes are included
 		
-		UVector<Point3D> cgs;											// All loads are included
+		UVector<Value3D> cgs;											// All loads are included
 		UVector<double> masses;
 		cgs << base.dt.cg;
 		masses << base.GetMass();
@@ -1016,9 +1036,9 @@ double Body::GetMass_all() const	{
 	return mass;
 }
 
-Point3D Body::GetCG_all() const {
+Value3D Body::GetCG_all() const {
 	double mass = GetMass();
-	Point3D cg = dt.cg*mass;
+	Value3D cg = dt.cg*mass;
 	for (const auto &d : cdt.controlLoads) {
 		if (d.loaded && !IsNull(d.p) && !IsNull(d.mass)) {
 			cg.x += d.mass*d.p.x;
@@ -1032,16 +1052,16 @@ Point3D Body::GetCG_all() const {
 	return cg;		
 }
 
-Point3D Body::GetCB_all() const {
+Value3D Body::GetCB_all() const {
 	double allvol = dt.under.volume;
-	Point3D cb = dt.under.GetCentreOfBuoyancy()*dt.under.volume;
+	Value3D cb = dt.under.GetCentreOfBuoyancy()*dt.under.volume;
 	for (Body *pb : cdt.damagedBodies) {
 		const Body &b = *pb;
 		if (b.dt.under.VolumeMatch(Bem().volError, Bem().volError) < 0)
 			return Null;
 		double vv = b.dt.under.volume;
 		if (vv > 0) {
-			Point3D ccb = b.dt.under.GetCentreOfBuoyancy();
+			Value3D ccb = b.dt.under.GetCentreOfBuoyancy();
 			cb -= ccb*vv;
 			allvol -= vv;
 		}
@@ -1072,10 +1092,6 @@ void Body::Jsonize(JsonIO &json) {
 		("Vo", dt.Vo)
 		("M", dt.M)
 		("C", dt.C)
-		("Cmoor", dt.Cmoor)
-		("Cadd", dt.Cadd)
-		("Dlin", dt.Dlin)
-		("Dquad", dt.Dquad)
 		("Aadd", dt.Aadd)
 		("name", dt.name)
 		("fileName", dt.fileName)

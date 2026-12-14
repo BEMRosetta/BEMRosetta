@@ -5,7 +5,7 @@
 #include "FastOut.h"
 #include <Eigen/MultiDimMatrix.h>
 #ifdef PLATFORM_WIN32
-#include "orca.h"
+#include "orcadll.h"
 
 int Orca::deltaLogSimulation = 10;
 UVector<int> Orca::objTypes;
@@ -169,7 +169,8 @@ bool Orca::InitDll(String _dllFile) {
 	SetModelThreadCount    = DLLGetFunction(dll, void, C_SetModelThreadCount, 	  (THHANDLE handle, int threadCount, int *status));
 	GetModelThreadCount    = DLLGetFunction(dll, int,  C_GetModelThreadCount,     (THHANDLE handle, int *status));
 	
-	GetDiffractionOutput0  = DLLGetFunction(dll, void, C_GetDiffractionOutput, (THHANDLE handle, int OutputType, int *lpOutputSize, void *lpOutput, int *lpStatus));
+	GetDiffractionOutput0  = DLLGetFunction(dll, void, C_GetDiffractionOutput,	  (THHANDLE handle, int OutputType, int *lpOutputSize, void *lpOutput, int *lpStatus));
+	GetDiffractionState	   = DLLGetFunction(dll, void, C_GetDiffractionState,	  (THHANDLE handle, int *state, int *lpStatus));
 
 	RegisterLicenceNotFoundHandler = DLLGetFunction(dll, void, C_RegisterLicenceNotFoundHandler, 	  (TLicenceNotFoundHandlerProc Handler, int *lpStatus));
 	
@@ -184,6 +185,14 @@ bool Orca::InitDll(String _dllFile) {
 
 int Orca::GetDiffractionOutput(THHANDLE handle, int OutputType, int *lpOutputSize, void *lpOutput) {
 	int lpStatus;
+	int state;
+	GetDiffractionState(handle, &state, &lpStatus);
+	if (lpStatus)
+		throwError("Load GetDiffractionState");
+	if (state != dsCalculationComplete) {
+		*lpOutputSize = 0;
+		return lpStatus;
+	}
 	GetDiffractionOutput0(handle, OutputType, lpOutputSize, lpOutput, &lpStatus);
 	return lpStatus;
 }
@@ -496,7 +505,7 @@ int Orca::GetDataType(THHANDLE handle, const wchar_t *name) {
 	
 	GetDataType_(handle, name, &ret, &status);
 	if (status != 0)
-		throwError(F("Load GetDataType %s", name));	
+		throwError(F("Load GetDataType %s", WString(name).ToString()));	
 	return ret;
 }
 
@@ -506,7 +515,7 @@ int Orca::GetDataRowCount(THHANDLE handle, const wchar_t *name) {
 	
 	GetDataRowCount_(handle, name, &ret, &status);
 	if (status != 0)
-		throwError(F("Load GetDataRowCount %s", name));	
+		throwError(F("Load GetDataRowCount %s", WString(name).ToString()));	
 	return ret;
 }
 
@@ -526,21 +535,21 @@ double Orca::GetDouble(THHANDLE handle, const wchar_t *name, int id) {
 	
 	GetDataDouble(handle, name, id, &ret, &status);
 	if (status != 0)
-		throwError(F("Load GetDataDouble %s", name));	
+		throwError(F("Load GetDataDouble %s", WString(name).ToString()));	
 	return ret;
 }
 	
 String Orca::GetString(THHANDLE /*handle*/, const wchar_t *name, int id) {
 	int status;
 		
-	int len = GetDataString(wave, name, -1, NULL, &status);
+	int len = GetDataString(wave, name, id, NULL, &status);
 	if (status != 0)
-		throwError(F("Load GetDataString %s", name));	
+		throwError(F("Load GetDataString %s", WString(name).ToString()));	
 	Buffer<wchar_t> rw((size_t)len);
 	LPWSTR wcs = (LPWSTR)rw.begin();
-	GetDataString(wave, name, -1, wcs, &status);
+	GetDataString(wave, name, id, wcs, &status);
 	if (status != 0)
-		throwError(F("Load GetDataString 2 %s", name));	
+		throwError(F("Load GetDataString 2 %s", WString(name).ToString()));	
 	return WideToString(wcs, len);
 }
 
@@ -549,7 +558,7 @@ void Orca::SetInt(THHANDLE handle, const wchar_t *name, int val, int id) {
 	
 	SetDataInteger(handle, name, id, val, &status);
 	if (status != 0)
-		throwError(F("Load SetDataInteger %s", name));	
+		throwError(F("Load SetDataInteger %s", WString(name).ToString()));	
 }
 
 void Orca::SetDouble(THHANDLE handle, const wchar_t *name, double val, int id) {
@@ -557,7 +566,7 @@ void Orca::SetDouble(THHANDLE handle, const wchar_t *name, double val, int id) {
 	
 	SetDataDouble(handle, name, id, val, &status);
 	if (status != 0)
-		throwError(F("Load SetDataDouble %s", name));	
+		throwError(F("Load SetDataDouble %s", WString(name).ToString()));	
 }
 	
 void Orca::SetString(THHANDLE /*handle*/, const wchar_t *name, const String &val, int id) {
@@ -568,10 +577,10 @@ void Orca::SetString(THHANDLE /*handle*/, const wchar_t *name, const String &val
 	
 	SetDataString(wave, name, -1, wcs, &status);
 	if (status != 0)
-		throwError(F("Load SetDataString %s", name));	
+		throwError(F("Load SetDataString %s", WString(name).ToString()));	
 }
 
-void Orca::LoadParameters(Hydro &hy, const Point3D &c0) {
+void Orca::LoadParameters(Hydro &hy, const Value3D &c0) {
 	int sz, wrongsz;
 	
 	OrcaFactors factor;	
@@ -899,11 +908,12 @@ void Orca::LoadParameters(Hydro &hy, const Point3D &c0) {
 		if (!dllVersion.StartsWith("11.5"))
 			;
 		else if (IsNull(c0))
-			hy.dt.msh[ib].dt.c0 = Point3D(0, 0, 0);
+			hy.dt.msh[ib].dt.c0 = Value3D(0, 0, 0);
 		else {
 			hy.dt.msh[ib].dt.c0 = c0;
 			hy.GetC();
 		}
+		hy.dt.msh[ib].dt.name = GetString(wave, L"BodyName", ib+1);
 	}
 	
 	if (dllVersion.StartsWith("11.5")) {
@@ -919,28 +929,9 @@ void Orca::LoadParameters(Hydro &hy, const Point3D &c0) {
 		LoadDiffractionPanelGeometry<TDiffractionPanelGeometry_1_6>(hy, sz, factor, Np, panelId, panelIb);	
 	}	
 
-	const wchar_t *sdof[] = {L"x", L"y", L"z", L"Rx", L"Ry", L"Rz"};
-	wchar_t name[100];
 	for (int ib = 0; ib < hy.dt.Nb; ++ib) {
 		SetInt(wave, L"SelectedBodyIndex", ib+1, 0);
-		hy.dt.msh[ib].dt.Cadd.resize(6, 6);
-		for (int col = 0; col < 6; ++col) {
-			swprintf(name, 100, L"BodyExternalStiffnessMatrix%ls", sdof[col]);
-		    for (int row = 0; row < 6; ++row)
-		        hy.dt.msh[ib].dt.Cadd(row, col) = GetDouble(wave, name, row + 1)*factor.K(row, col);
-		}
-		if (hy.dt.msh[ib].dt.Cadd.maxCoeff() < EPS_LEN)
-			hy.dt.msh[ib].dt.Cadd = Eigen::MatrixXd();
-		hy.dt.msh[ib].dt.Dlin.resize(6, 6);
-		for (int col = 0; col < 6; ++col) {
-			swprintf(name, 100, L"BodyExternalDampingMatrix%ls", sdof[col]);
-		    for (int row = 0; row < 6; ++row)
-		        hy.dt.msh[ib].dt.Dlin(row, col) = GetDouble(wave, name, row + 1)*factor.Dlin(row, col);;
-		}
-		if (hy.dt.msh[ib].dt.Dlin.maxCoeff() < EPS_LEN)
-			hy.dt.msh[ib].dt.Dlin = Eigen::MatrixXd();
-
-		Point3D meshPosition;
+		Value3D meshPosition;
 		meshPosition.x = GetDouble(wave, L"BodyMeshPositionX", 1);
 		meshPosition.y = GetDouble(wave, L"BodyMeshPositionY", 1);
 		meshPosition.z = GetDouble(wave, L"BodyMeshPositionZ", 1);
@@ -971,6 +962,56 @@ void Orca::LoadParameters(Hydro &hy, const Point3D &c0) {
 		} else
 			throwError(F("Unknown BodyOriginType '%s'", origin));
 	}
+	
+	const wchar_t *sdof[] = {L"x", L"y", L"z", L"Rx", L"Ry", L"Rz"};
+	wchar_t name[100];
+	
+	hy.dt.Cmoor.setZero(6*hy.dt.Nb, 6*hy.dt.Nb);
+	hy.dt.Dlin.setZero(6*hy.dt.Nb, 6*hy.dt.Nb);
+	
+	if (ToLower(GetString(wave, L"EnableMultibodyConstraints", 0)) == "no") {
+		for (int ib = 0; ib < hy.dt.Nb; ++ib) {
+			SetInt(wave, L"SelectedBodyIndex", ib+1, 0);
+			for (int col = 0; col < 6; ++col) {
+				swprintf(name, 100, L"BodyExternalStiffnessMatrix%ls", sdof[col]);
+			    for (int row = 0; row < 6; ++row)
+			        hy.dt.Cmoor(row + 6*ib, col + 6*ib) = GetDouble(wave, name, row + 1)*factor.K(row, col);
+			}
+			for (int col = 0; col < 6; ++col) {
+				swprintf(name, 100, L"BodyExternalDampingMatrix%ls", sdof[col]);
+			    for (int row = 0; row < 6; ++row)
+			        hy.dt.Dlin(row + 6*ib, col + 6*ib) = GetDouble(wave, name, row + 1)*factor.Dlin(row, col);
+			}
+		}
+	} else {
+		for (int ib1 = 0; ib1 < hy.dt.Nb; ++ib1) {
+			SetString(wave, L"MultibodyConstraintsSelectedColumnBody", hy.dt.msh[ib1].dt.name, 0);
+			for (int ib2 = 0; ib2 < hy.dt.Nb; ++ib2) {	
+				SetString(wave, L"MultibodyConstraintsSelectedRowBody", hy.dt.msh[ib2].dt.name, 0);
+				for (int col = 0; col < 6; ++col) {
+					swprintf(name, 100, L"MultibodyExternalStiffnessMatrix%ls", sdof[col]);
+				    for (int row = 0; row < 6; ++row)
+				        hy.dt.Cmoor(row + 6*ib2, col + 6*ib1) += GetDouble(wave, name, row + 1)*factor.K(row, col);
+				}
+			}
+		}
+		for (int ib1 = 0; ib1 < hy.dt.Nb; ++ib1) {
+			SetString(wave, L"MultibodyConstraintsSelectedColumnBody", hy.dt.msh[ib1].dt.name, 0);
+			for (int ib2 = 0; ib2 < hy.dt.Nb; ++ib2) {	
+				SetString(wave, L"MultibodyConstraintsSelectedRowBody", hy.dt.msh[ib2].dt.name, 0);
+				for (int col = 0; col < 6; ++col) {
+					swprintf(name, 100, L"MultibodyExternalDampingMatrix%ls", sdof[col]);
+				    for (int row = 0; row < 6; ++row)
+				        hy.dt.Dlin(row + 6*ib2, col + 6*ib1) += GetDouble(wave, name, row + 1)*factor.Dlin(row, col);
+				}
+			}
+		}
+	}
+	
+	if (hy.dt.Cmoor.maxCoeff() < EPS_LEN)
+		hy.dt.Cmoor = Eigen::MatrixXd();
+	if (hy.dt.Dlin.maxCoeff() < EPS_LEN)
+		hy.dt.Dlin = Eigen::MatrixXd();
 		
 	for (int ib = 0; ib < hy.dt.Nb; ++ib) 
 		hy.dt.msh[ib].AfterLoad(hy.dt.rho, hy.dt.g, false, true);

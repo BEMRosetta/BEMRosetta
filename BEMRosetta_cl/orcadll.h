@@ -156,6 +156,11 @@
 #define dtIntegerIndex 4
 #define dtBoolean 5
 
+/* For C_GetDiffractionState */
+#define dsReset 0
+#define dsCalculating 1
+#define dsCalculationComplete 2
+
 struct TORCAHANDLEImpl;
 typedef struct TORCAHANDLEImpl *THHANDLE;
 
@@ -558,7 +563,7 @@ public:
 		return ret;
 	}
 
-	void GetFlexSimVar(THHANDLE objHandle, int objType, int varId, const Point3D &centre,
+	void GetFlexSimVar(THHANDLE objHandle, int objType, int varId, const Value3D &centre,
 					UVector<String> &linePoint, VectorXd &data) {
 		if (!flex) 
 			throwError("GetFlexSimVar");	
@@ -625,7 +630,7 @@ public:
 			throwError("GetFlexSimVar.GetTimeHistory2");		
 	}
 	
-	void GetFlexSimVar(String name, const Point3D &centre, String &unit, int &objType, VectorXd &data) {
+	void GetFlexSimVar(String name, const Value3D &centre, String &unit, int &objType, VectorXd &data) {
 		UVector<String> sp = Split(name, "\\");
 		if (sp.size() < 2 || sp.size() > 4)
 			throwError(F("GetFlexSimVar incorrect variable Name %s", name));
@@ -815,7 +820,7 @@ public:
 		}
 	}
 	
-	void LoadParameters(Hydro &hy, const Point3D &pos);
+	void LoadParameters(Hydro &hy, const Value3D &pos);
 	
 	void SetThreadCount(int nth) {
 		int status;
@@ -848,7 +853,7 @@ public:
 		return nth;	
 	}
 	
-	void SaveCsv(String file, const UVector<String> &_parameters, const UArray<Point3D> &_centres, String sep) {
+	void SaveCsv(String file, const UVector<String> &_parameters, const UArray<Value3D> &_centres, String sep) {
 		if (_parameters.IsEmpty())
 			return;
 		String dec = ".", decParam = ",";
@@ -866,10 +871,10 @@ public:
 		};	
 			
 		UVector<String> parameters = clone(_parameters);
-		UArray<Point3D> centres = clone(_centres);
+		UArray<Value3D> centres = clone(_centres);
 		if (parameters[0] != "General\\Time") {
 			parameters.Insert(0, "General\\Time");
-			centres.Insert(0, Point3D(0, 0, 0));
+			centres.Insert(0, Value3D(0, 0, 0));
 		}
 		
 		UVector<String> units(parameters.size());
@@ -984,7 +989,8 @@ private:
 	int (*GetModelThreadCount)(THHANDLE handle, int *status);
 	
 	void (*GetDiffractionOutput0)(THHANDLE handle, int OutputType, int *lpOutputSize, void *lpOutput, int *lpStatus);
-	
+	void (*GetDiffractionState)(THHANDLE handle, int *state, int *lpStatus);
+
 	void (*GetDataType_)(THHANDLE handle, LPCWSTR name, int *lpType, int *status);
 	void (*GetDataRowCount_)(THHANDLE handle, LPCWSTR name, int *lpCount, int *status);
 	void (*GetDataInteger)(THHANDLE handle, LPCWSTR name, int index, int *lpData, int *status);
@@ -1005,7 +1011,7 @@ private:
 	void SetString(THHANDLE handle, const wchar_t *name, const String &val, int id = -1);
 		
 	template <class T>
-	void LoadDiffractionBodyHydrostatic(Hydro &hy, int sz, const OrcaFactors &factor, const Point3D &c0) {
+	void LoadDiffractionBodyHydrostatic(Hydro &hy, int sz, const OrcaFactors &factor, const Value3D &c0) {
 		Buffer<T> bodies(hy.dt.Nb);
 		if (GetDiffractionOutput(wave, dotHydrostaticResults, &sz, bodies.begin()))
 			throwError("Load dotHydrostaticResults 2");
@@ -1029,7 +1035,7 @@ private:
 				}
 			}
 			if (!IsNull(c0)) 
-				Surface::TranslateInertia66(hy.dt.msh[ib].dt.M, hy.dt.msh[ib].dt.cg, Point3D(0,0,0), c0);
+				Surface::TranslateInertia66(hy.dt.msh[ib].dt.M, hy.dt.msh[ib].dt.cg, Value3D(0,0,0), c0);
 			
 			hy.dt.msh[ib].dt.name = FormatInt(ib+1);
 			hy.dt.msh[ib].dt.SetCode(Body::ORCA_OWR);
@@ -1063,7 +1069,7 @@ private:
 				if (i == 3 && std::isnan(v0[0]))
 					p.id[i] = p.id[0];
 				else {
-					Point3D pnt(v0[0]*factor.len, v0[1]*factor.len, v0[2]*factor.len);
+					Value3D pnt(v0[0]*factor.len, v0[1]*factor.len, v0[2]*factor.len);
 					p.id[i] = FindAdd(hy.dt.msh[ib].dt.mesh.nodes, pnt);
 				}
 			}

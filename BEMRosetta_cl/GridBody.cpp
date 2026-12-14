@@ -197,7 +197,7 @@ Value GridBody::DataSourceNodes::Format(const Value& q) const {
 	if (pmesh->nodes.size() <= iq)
 		return Null;
 	
-	const Point3D &p = pmesh->nodes[iq];
+	const Value3D &p = pmesh->nodes[iq];
 	switch (xyz) {
 	case -2:	return iq + 1;		// id
 	case  0:	return p.x;			// x

@@ -119,18 +119,18 @@ public:
 	UVector<CalcParam *> calcParams;
 	
 	struct PointParam {
-		Point3D pos;
+		Value3D pos;
 		String name;
 		int id = -1;
 		
-		PointParam(String _name, Point3D _pos, FastOut *_dataFast) {
+		PointParam(String _name, Value3D _pos, FastOut *_dataFast) {
 			name = _name;
 			pos = _pos;
 			dF = _dataFast;
 		}
 		
-		Point3D Calc(int idtime) {
-			Point3D npos;
+		Value3D Calc(int idtime) {
+			Value3D npos;
 			TransRot(dF->aff[idtime], pos, npos);	 
 			return npos;
 		}
@@ -761,7 +761,7 @@ public:
 				if (dat.size() < 4)
 					continue;
 				String name = Trim(dat[0]);
-				Point3D point(ScanDouble(dat[1]), ScanDouble(dat[2]), ScanDouble(dat[3]));
+				Value3D point(ScanDouble(dat[1]), ScanDouble(dat[2]), ScanDouble(dat[3]));
 				if (IsNull(point))
 					continue;
 				pointNames << name;
@@ -931,7 +931,7 @@ public:
 	FastOut out;
 	
 	UVector<String> pointNames;
-	UVector<Point3D> points;
+	UVector<Value3D> points;
 };
 
 class FASTCaseDecay : public FASTCase {

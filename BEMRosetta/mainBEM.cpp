@@ -410,10 +410,8 @@ void MainBEM::Init() {
 			plot = convertProcess = false;
 		else if (mainTab.IsAt(mainMatrixK)) 
 			mainMatrixK.Load(Bem().hydros, idxs, ~menuPlot.showNdim);
-		else if (mainTab.IsAt(mainMatrixK2)) 
-			mainMatrixK2.Load(Bem().hydros, idxs, ~menuPlot.showNdim);
-		else if (mainTab.IsAt(mainMatrixKAdd)) 
-			mainMatrixKAdd.Load(Bem().hydros, idxs, ~menuPlot.showNdim);
+		else if (mainTab.IsAt(mainMatrixKmoor)) 
+			mainMatrixKmoor.Load(Bem().hydros, idxs, ~menuPlot.showNdim);
 		else if (mainTab.IsAt(mainMatrixA))
 			mainMatrixA.Load(Bem().hydros, idxs, ~menuPlot.showNdim);
 		else if (mainTab.IsAt(mainMatrixM)) {
@@ -422,9 +420,6 @@ void MainBEM::Init() {
 		} else if (mainTab.IsAt(mainMatrixDlin)) {
 			plot = false;
 			mainMatrixDlin.Load(Bem().hydros, idxs, false);
-		} else if (mainTab.IsAt(mainMatrixDquad)) {
-			plot = false;
-			mainMatrixDquad.Load(Bem().hydros, idxs, false);
 		} else if (mainTab.IsAt(mainA))
 			mainA.Load(idxs);
 		else if (mainTab.IsAt(mainB))
@@ -599,14 +594,8 @@ void MainBEM::Init() {
 	mainMatrixDlin.Init(Hydro::MAT_DAMP_LIN);
 	mainTab.Add(mainMatrixDlin.SizePos(), t_("DampLin")).Disable();
 	
-	mainMatrixDquad.Init(Hydro::MAT_DAMP_QUAD);
-	mainTab.Add(mainMatrixDquad.SizePos(), t_("DampQuad")).Disable();
-
-	mainMatrixK2.Init(Hydro::MAT_KMOOR);
-	mainTab.Add(mainMatrixK2.SizePos(), t_("StiffMoor")).Disable();
-	
-	mainMatrixKAdd.Init(Hydro::MAT_KADD);
-	mainTab.Add(mainMatrixKAdd.SizePos(), t_("StiffAdd")).Disable();
+	mainMatrixKmoor.Init(Hydro::MAT_KMOOR);
+	mainTab.Add(mainMatrixKmoor.SizePos(), t_("StiffMoor")).Disable();
 	
 	mainMD.Init(Hydro::DATA_MD);
 	mainTab.Add(mainMD.SizePos(), t_("Mean Drift")).Disable();
@@ -764,18 +753,14 @@ void MainBEM::LoadSelTab(BEM &bem) {
 		mainStateSpace.Load(idxs);
 	else if (id == mainTab.Find(mainMatrixK))
 		mainMatrixK.Load(bem.hydros, idxs, ~menuPlot.showNdim);
-	else if (id == mainTab.Find(mainMatrixK2))
-		mainMatrixK2.Load(bem.hydros, idxs, ~menuPlot.showNdim);
-	else if (id == mainTab.Find(mainMatrixKAdd))
-		mainMatrixKAdd.Load(bem.hydros, idxs, ~menuPlot.showNdim);
+	else if (id == mainTab.Find(mainMatrixKmoor))
+		mainMatrixKmoor.Load(bem.hydros, idxs, ~menuPlot.showNdim);
 	else if (id == mainTab.Find(mainMatrixA))
 		mainMatrixA.Load(bem.hydros, idxs, ~menuPlot.showNdim);
 	else if (id == mainTab.Find(mainMatrixM))
 		mainMatrixM.Load(bem.hydros, idxs, false);
 	else if (id == mainTab.Find(mainMatrixDlin))
 		mainMatrixDlin.Load(bem.hydros, idxs, false);
-	else if (id == mainTab.Find(mainMatrixDquad))
-		mainMatrixDquad.Load(bem.hydros, idxs, false);
 	else if (id == mainTab.Find(mainSummary))
 		;
 	else if (id == mainTab.Find(mainSetupFOAMM))
@@ -1293,13 +1278,6 @@ void MainBEM::OnBH(int num) {
 	}
 }
 
-MainMenuEdit::MainMenuEdit() {
-	InitGrid(Dlin, edDlin);
-	InitGrid(Dquad, edDquad);	
-	InitGrid(Cadd, edCadd);
-	InitGrid(Cmoor, edCmoor);
-}
-	
 void MainBEM::OnEdit() {
 	try {
 		int idx = GetIndexOneSelected();
@@ -1311,16 +1289,19 @@ void MainBEM::OnEdit() {
 		bodies.Sizeable().Zoomable();
 		
 		UArray<MainMenuEdit> bodiesEach;
+		Hydro &hy = Bem().hydros[idx];
 		
-		for (int ib = 0; ib < Bem().hydros[idx].dt.msh.size(); ++ib) {
+		for (int ib = 0; ib < hy.dt.msh.size(); ++ib) {
 			MainMenuEdit &b = bodiesEach.Add();
 			CtrlLayout(b);
-			Body::Data &d = Bem().hydros[idx].dt.msh[ib].dt;
+			Body::Data &d = hy.dt.msh[ib].dt;
 			bodies.selector.Add(b.SizePos(), d.name);
-			MatrixXdToGridCtrl(b.Dlin,  d.Dlin,  6, 6, 0);
-			MatrixXdToGridCtrl(b.Dquad, d.Dquad, 6, 6, 0);
-			MatrixXdToGridCtrl(b.Cadd,  Bem().hydros[idx].Cadd_mat (false, ib), 6, 6, 0);
-			MatrixXdToGridCtrl(b.Cmoor, Bem().hydros[idx].Cmoor_mat(false, ib), 6, 6, 0);
+			b.Init(hy.dt.Nb);
+			
+			b.Dlin.InputData(hy.Dlin_dim_mat(ib), false);
+			b.Cmoor.InputData(hy.Cmoor_mat(false, ib), false);		
+			b.Dlin.ScrollColumns(6*ib);
+			b.Cmoor.ScrollColumns(6*ib);
 		}
 		bodies.selector.SetWidth(80);
 		bodies.selector.SetCursor(0);
@@ -1332,13 +1313,15 @@ void MainBEM::OnEdit() {
 		if (cancel) 
 			throw Exc(t_("Cancelled by user"));
 		
-		for (int ib = 0; ib < Bem().hydros[idx].dt.msh.size(); ++ib) {
-			Body::Data &d = Bem().hydros[idx].dt.msh[ib].dt;
+		for (int ib = 0; ib < hy.dt.msh.size(); ++ib) {
+			Body::Data &d = hy.dt.msh[ib].dt;
 			MainMenuEdit &b = bodiesEach[ib];
-			d.Dlin = GridCtrlToMatrixXd(b.Dlin);
-			d.Dquad = GridCtrlToMatrixXd(b.Dquad);
-			Bem().hydros[idx].Cadd_mat_Set(false, ib, GridCtrlToMatrixXd(b.Cadd)); 
-			Bem().hydros[idx].Cmoor_mat_Set(false, ib, GridCtrlToMatrixXd(b.Cmoor)); 
+			
+			MatrixXd data;
+			b.Dlin.OutputData(data, false);
+			hy.Dlin_mat_Set(ib, data);
+			b.Cmoor.OutputData(data, false);
+			hy.Cmoor_mat_Set(false, ib, data);			
 		}
 		AfterBEM();	
 	} catch (Exc e) {
@@ -2081,7 +2064,7 @@ void MapNodes::OnPasteNodes() {
 	for (int row = 0; !sin.IsEof(); ++row) {
 		UVector<String> data = Split(sin.GetLine(), par.separator, par.repetition);
 		if (data.size() >= 3) {
-			Point3D &p = points.Add();
+			Value3D &p = points.Add();
 			if (par.parameters.size() == 3) {
 				ids << row+1;
 				for (int c = 0; c < min(3, data.size()); ++c) 
@@ -2312,7 +2295,7 @@ void MainBEM::AfterBEM() {
 		mainSummary.Report(hy, idx);
 	}
 	
-	UVector<Point3D> c0;
+	UVector<Value3D> c0;
 	UVector<Pointf> c;
 	for (int idx = 0; idx < Bem().hydros.size(); ++idx) {
 		for (int ib = 0; ib < Bem().hydros[idx].dt.msh.size(); ++ib) 
@@ -2352,10 +2335,8 @@ void MainBEM::AfterBEM() {
 	mainTab.GetItem(mainTab.Find(mainMatrixA)).Enable(mainMatrixA.Load(Bem().hydros, icases, ~menuPlot.showNdim));	progress.SetPos(pos++);
 	mainTab.GetItem(mainTab.Find(mainMatrixM)).Enable(mainMatrixM.Load(Bem().hydros, icases, false));					progress.SetPos(pos++);
 	mainTab.GetItem(mainTab.Find(mainMatrixK)).Enable(mainMatrixK.Load(Bem().hydros, icases, ~menuPlot.showNdim));	progress.SetPos(pos++);
-	mainTab.GetItem(mainTab.Find(mainMatrixK2)).Enable(mainMatrixK2.Load(Bem().hydros, icases, ~menuPlot.showNdim));	progress.SetPos(pos++);	
-	mainTab.GetItem(mainTab.Find(mainMatrixKAdd)).Enable(mainMatrixKAdd.Load(Bem().hydros, icases, ~menuPlot.showNdim));	progress.SetPos(pos++);
+	mainTab.GetItem(mainTab.Find(mainMatrixKmoor)).Enable(mainMatrixKmoor.Load(Bem().hydros, icases, ~menuPlot.showNdim));	progress.SetPos(pos++);	
 	mainTab.GetItem(mainTab.Find(mainMatrixDlin)).Enable(mainMatrixDlin.Load(Bem().hydros, icases, false));			progress.SetPos(pos++);
-	mainTab.GetItem(mainTab.Find(mainMatrixDquad)).Enable(mainMatrixDquad.Load(Bem().hydros, icases, false));		progress.SetPos(pos++);
 	mainTab.GetItem(mainTab.Find(mainA)).Enable(mainA.Load(icases));												progress.SetPos(pos++);
 	mainTab.GetItem(mainTab.Find(mainAinfw)).Enable(mainAinfw.Load(icases));										progress.SetPos(pos++);
 	mainTab.GetItem(mainTab.Find(mainB)).Enable(mainB.Load(icases));												progress.SetPos(pos++);
@@ -2626,10 +2607,9 @@ void MainBEM::Jsonize(JsonIO &json) {
 		("menuProcess_opFill", menuProcess.opFill) 
 		("menuProcess_maxFreq", menuProcess.maxFreq)
 		("mainStiffness", mainMatrixK)
-		("mainStiffness2", mainMatrixK2)
+		("mainStiffnessMoor", mainMatrixKmoor)
 		("mainMatrixA", mainMatrixA)
 		("mainMatrixDlin", mainMatrixDlin)
-		("mainMatrixDquad", mainMatrixDquad)
 		("mainMatrixM", mainMatrixM)
 		("menuPlot_opAinf", menuPlot.opAinf)
 		("menuPlot_opA0", menuPlot.opA0)
@@ -2639,7 +2619,6 @@ void MainBEM::Jsonize(JsonIO &json) {
 		("menuPlot_opBpot", menuPlot.opBpot)
 		("menuPlot_opFfkpot", menuPlot.opFfkpot)
 		("menuPlot_opFscpot", menuPlot.opFscpot)
-		("mainStiffness2Add", mainMatrixKAdd)
 	;
 	if (json.IsLoading()) {
 		if (IsNull(dropExportId) || dropExportId < 0)
@@ -2849,14 +2828,12 @@ void MainSummaryCoeff::Report(const Hydro &hy, int id) {
 	array.Set(row, 0, t_("B available"));		array.Set(row++, col, hy.IsLoadedB() 	  ? t_("Yes") : t_("No"));
 	array.Set(row, 0, t_("Hydro stiff available"));		array.Set(row++, col, hy.IsLoadedC() 	  ? t_("Yes") : t_("No"));
 	array.Set(row, 0, t_("Moor stiff available"));		array.Set(row++, col, hy.IsLoadedCmoor(-1)? t_("Yes") : t_("No"));
-	array.Set(row, 0, t_("Addit stiff available"));		array.Set(row++, col, hy.IsLoadedCadd(-1) ? t_("Yes") : t_("No"));
 	array.Set(row, 0, t_("Inertia available"));	array.Set(row++, col, hy.IsLoadedM() 	? t_("Yes") : t_("No"));
 	array.Set(row, 0, t_("Fex available"));		array.Set(row++, col, hy.IsLoadedFex()  ? t_("Yes") : t_("No"));
 	array.Set(row, 0, t_("Fsc available"));		array.Set(row++, col, hy.IsLoadedFsc()  ? t_("Yes") : t_("No"));
 	array.Set(row, 0, t_("Ffk available"));		array.Set(row++, col, hy.IsLoadedFfk()  ? t_("Yes") : t_("No"));
 	array.Set(row, 0, t_("RAO available"));		array.Set(row++, col, hy.IsLoadedRAO()  ? t_("Yes") : t_("No"));
-	array.Set(row, 0, t_("Linear damping available"));		array.Set(row++, col, hy.IsLoadedDlin(-1)   ? t_("Yes") : t_("No"));
-	array.Set(row, 0, t_("Quadratic damping available"));	array.Set(row++, col, hy.IsLoadedDquad(-1)  ? t_("Yes") : t_("No"));
+	array.Set(row, 0, t_("Linear damping available"));		array.Set(row++, col, hy.IsLoadedDlin() ? t_("Yes") : t_("No"));
 	array.Set(row, 0, t_("Mean Drift available"));			array.Set(row++, col, hy.IsLoadedMD() 	? t_("Yes") : t_("No"));
 	
 	array.Set(row, 0, t_("#bodies"));			array.Set(row++, col, hy.dt.Nb);

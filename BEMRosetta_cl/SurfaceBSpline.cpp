@@ -103,7 +103,7 @@ void BasisDerivatives(double u, int span, const UVector<double>& knots, int p, d
 	}
 }
 
-Point3D BSplinePatch::EvaluateSurface(const UVector<Point3D>& cpts, int nU, int nV,
+Value3D BSplinePatch::EvaluateSurface(const UVector<Value3D>& cpts, int nU, int nV,
                      const UVector<double>& uKnots, const UVector<double>& vKnots,
                      int p, int q, double u, double v) {
 	double umin = uKnots[p];
@@ -121,7 +121,7 @@ Point3D BSplinePatch::EvaluateSurface(const UVector<Point3D>& cpts, int nU, int 
 	BasisFunctions(u, uspan, uKnots, p, Nu);
 	BasisFunctions(v, vspan, vKnots, q, Nv);
 	
-	Point3D result(0, 0, 0);
+	Value3D result(0, 0, 0);
 	for (int l = 0; l <= q; l++) {
 		int vidx = clamp(vspan - q + l, 0, nV - 1);
 		for (int k = 0; k <= p; k++) {
@@ -132,21 +132,21 @@ Point3D BSplinePatch::EvaluateSurface(const UVector<Point3D>& cpts, int nU, int 
 	return result;
 }
 
-void BSplinePatch::EvaluateDerivatives(double u, double v, Point3D& Su, Point3D& Sv) const {
+void BSplinePatch::EvaluateDerivatives(double u, double v, Value3D& Su, Value3D& Sv) const {
 	double du = 0.001*(GetUMax() - GetUMin());
 	double dv = 0.001*(GetVMax() - GetVMin());
 	
-	Point3D pu  = Evaluate(u - du, v);
-	Point3D puu = Evaluate(u + du, v);
+	Value3D pu  = Evaluate(u - du, v);
+	Value3D puu = Evaluate(u + du, v);
 	Su = (puu - pu)/(2*du);
 	
-	Point3D pv  = Evaluate(u, v - dv);
-	Point3D pvv = Evaluate(u, v + dv);
+	Value3D pv  = Evaluate(u, v - dv);
+	Value3D pvv = Evaluate(u, v + dv);
 	Sv = (pvv - pv)/(2*dv);
 }
 
 double BSplinePatch::EvaluateAreaElement(double u, double v) const {
-	Point3D Su, Sv;
+	Value3D Su, Sv;
 	EvaluateDerivatives(u, v, Su, Sv);
 	return cross(Su, Sv).Length();
 }
@@ -188,9 +188,9 @@ double BSplinePatch::ComputeArea(int order) const {
 	return 0.25*(umax - umin) * (vmax - vmin)*area;	// Jacobian of transformation
 }
 
-void BSplinePatch::GetBoundingBox(Point3D& mn, Point3D& mx) const {
+void BSplinePatch::GetBoundingBox(Value3D& mn, Value3D& mx) const {
 	if (controlPoints.IsEmpty()) {
-		mn = mx = Point3D(); 
+		mn = mx = Value3D(); 
 		return; 
 	}
 	mn = mx = controlPoints[0];
@@ -243,7 +243,7 @@ SurfaceBSpline MakeCylinder(double R, double H, int nU = 4, int nV = 4, int kU =
 		double z = v*H/2.;
 		for (int i = 0; i < nBasisU; i++) {
 			double theta = 2.*M_PI*i/nBasisU;
-			patch.controlPoints[j*nBasisU + i] = Point3D(R*cos(theta), R*sin(theta), z);
+			patch.controlPoints[j*nBasisU + i] = Value3D(R*cos(theta), R*sin(theta), z);
 		}
 	}
 	mgr.Add(pick(patch));
@@ -277,7 +277,7 @@ SurfaceBSpline MakeSphere(double R, int nU = 6, int nV = 6, int kU = 4, int kV =
 		for (int i = 0; i < nBasisU; i++) {
 			double u = -1. + 2.*i/(nBasisU - 1.);
 			double theta = M_PI*(u + 1.0);
-			patch.controlPoints[j * nBasisU + i] = Point3D(
+			patch.controlPoints[j * nBasisU + i] = Value3D(
 				R*sin(phi)*cos(theta),
 				R*sin(phi)*sin(theta),
 				R*cos(phi)
@@ -316,7 +316,7 @@ SurfaceBSpline MakeEllipsoid(double a, double b, double c, int nU = 6, int nV = 
 		for (int i = 0; i < nBasisU; i++) {
 			double u = -1. + 2.*i/(nBasisU - 1.);
 			double theta = M_PI*(u + 1.);
-			patch.controlPoints[j * nBasisU + i] = Point3D(
+			patch.controlPoints[j * nBasisU + i] = Value3D(
 				a*sinPhi*cos(theta),
 				b*sinPhi*sin(theta),
 				c*cosPhi
@@ -356,7 +356,7 @@ SurfaceBSpline MakeWigley(double L, double B, double D, int nU = 8, int nV = 4, 
 			double x = u*L/2.;
 			double xFactor = 1. - (2.*x/L)*(2.*x/L);
 			double y = (B/2.)*xFactor*zFactor;
-			patch.controlPoints[j*nBasisU + i] = Point3D(x, y, z);
+			patch.controlPoints[j*nBasisU + i] = Value3D(x, y, z);
 		}
 	}
 	
@@ -391,7 +391,7 @@ SurfaceBSpline MakeBarge(double L, double B, double D, double R, int nU = 6, int
 			for (int i = 0; i < nBasisU; i++) {
 				double u = -1. + 2.*i/(nBasisU - 1);
 				double x = u*L/2.;
-				patch.controlPoints[j*nBasisU + i] = Point3D(x, 0., -D + R);
+				patch.controlPoints[j*nBasisU + i] = Value3D(x, 0., -D + R);
 			}
 		}
 		mgr.Add(pick(patch));
@@ -418,7 +418,7 @@ SurfaceBSpline MakeBarge(double L, double B, double D, double R, int nU = 6, int
 			for (int i = 0; i < nBasisU; i++) {
 				double u = -1. + 2.*i/(nBasisU - 1);
 				double x = u*L/2.;
-				patch.controlPoints[j*nBasisU + i] = Point3D(x, y, z);
+				patch.controlPoints[j*nBasisU + i] = Value3D(x, y, z);
 			}
 		}
 		mgr.Add(pick(patch));
@@ -443,7 +443,7 @@ SurfaceBSpline MakeBarge(double L, double B, double D, double R, int nU = 6, int
 			for (int i = 0; i < nBasisU; i++) {
 				double u = -1. + 2.*i/(nBasisU - 1);
 				double x = u*L/2.;
-				patch.controlPoints[j*nBasisU + i] = Point3D(x, y, -D + R);
+				patch.controlPoints[j*nBasisU + i] = Value3D(x, y, -D + R);
 			}
 		}
 		mgr.Add(pick(patch));
@@ -458,7 +458,7 @@ void SurfaceBSpline::DeployXSymmetry() {
 	for (int i = 0; i < sz; ++i) {
 		BSplinePatch &patch = patches[i + sz];
 		patch = clone(patches[i]);
-		for (Point3D &p : patch.controlPoints)
+		for (Value3D &p : patch.controlPoints)
 			p.x = -p.x;
 		
     	int nU = patch.GetNUBasis();
@@ -480,7 +480,7 @@ void SurfaceBSpline::DeployYSymmetry() {
 	for (int i = 0; i < sz; ++i) {
 		BSplinePatch &patch = patches[i + sz];
 		patch = clone(patches[i]);
-		for (Point3D &p : patch.controlPoints)
+		for (Value3D &p : patch.controlPoints)
 			p.y = -p.y;
 		
 		int nU = patch.GetNUBasis();
@@ -500,7 +500,7 @@ void SurfaceBSpline::CutX(bool leavePositive) {
 	for (int i = patches.size()-1; i >= 0; --i) {
 		BSplinePatch &patch = patches[i];
 		bool arenegative = true, arepositive = true;
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			if (p.x > -EPS_LEN)
 				arenegative = false;
 			if (p.x <  EPS_LEN)
@@ -515,7 +515,7 @@ void SurfaceBSpline::CutY(bool leavePositive) {
 	for (int i = patches.size()-1; i >= 0; --i) {
 		BSplinePatch &patch = patches[i];
 		bool arenegative = true, arepositive = true;
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			if (p.y > -EPS_LEN)
 				arenegative = false;
 			if (p.y <  EPS_LEN)
@@ -530,7 +530,7 @@ void SurfaceBSpline::CutZ(bool leavePositive) {
 	for (int i = patches.size()-1; i >= 0; --i) {
 		BSplinePatch &patch = patches[i];
 		bool arenegative = true, arepositive = true;
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			if (p.z > -EPS_LEN)
 				arenegative = false;
 			if (p.z <  EPS_LEN)
@@ -545,7 +545,7 @@ void SurfaceBSpline::GetHull() {
 	for (int i = patches.size()-1; i >= 0; --i) {
 		BSplinePatch &patch = patches[i];
 		bool ishull = false;
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			if (p.z < -EPS_LEN) {		// If just a point is underwater, it is hull
 				ishull = true;
 				break;
@@ -560,7 +560,7 @@ void SurfaceBSpline::GetLid() {
 	for (int i = patches.size()-1; i >= 0; --i) {
 		BSplinePatch &patch = patches[i];
 		bool islid = true;
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			if (p.z > EPS_LEN || p.z < -EPS_LEN) {
 				islid = false;
 				break;
@@ -575,14 +575,14 @@ void SurfaceBSpline::GetHullLid() {
 	for (int i = patches.size()-1; i >= 0; --i) {
 		BSplinePatch &patch = patches[i];
 		bool ishull = false;
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			if (p.z < -EPS_LEN) {		// If just a point is underwater, it is hull
 				ishull = true;
 				break;
 			}
 		}
 		bool islid = true;
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			if (p.z > EPS_LEN || p.z < -EPS_LEN) {
 				islid = false;
 				break;
@@ -595,7 +595,7 @@ void SurfaceBSpline::GetHullLid() {
 	
 void SurfaceBSpline::RoundClosest(double grid, double eps) {
 	for (BSplinePatch &patch : patches) {
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			p.x = Upp::RoundClosest(p.x, grid, eps);
 			p.y = Upp::RoundClosest(p.y, grid, eps);
 			p.z = Upp::RoundClosest(p.z, grid, eps);
@@ -606,14 +606,14 @@ void SurfaceBSpline::RoundClosest(double grid, double eps) {
 int SurfaceBSpline::FitToZ0(double zTolerance) {
 	zTolerance = abs(zTolerance);
 	for (BSplinePatch &patch : patches) {
-		for (const Point3D &p : patch.controlPoints) {
+		for (const Value3D &p : patch.controlPoints) {
 			if (p.z > zTolerance)	// Just works if mesh is underwater
 				return 0;
 		}
 	}
 	int ret = 0;
 	for (BSplinePatch &patch : patches) {
-		for (Point3D &p : patch.controlPoints) {
+		for (Value3D &p : patch.controlPoints) {
 			if (Between(p.z, -zTolerance, zTolerance)) {
 				p.z = 0;
 				ret++;
@@ -665,7 +665,7 @@ bool SurfaceBSpline::SaveGdf(const String& fileName, double g, bool symX, bool s
 		if (p.vKnots.size() % 4 != 0) 
 			out << "\n";
 		
-		for (const Point3D& cp : p.controlPoints)
+		for (const Value3D& cp : p.controlPoints)
 			out << F("%10.5f %10.5f %10.5f", cp.x, cp.y, cp.z) << "\n";
 	}	
 	return true;
